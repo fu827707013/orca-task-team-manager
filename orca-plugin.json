@@ -1,0 +1,121 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "task-team-manager",
+  "name": "Task & Team Manager",
+  "version": "0.1.0",
+  "author": {
+    "name": "fu827707013",
+    "url": "https://github.com/fu827707013"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/fu827707013/orca-task-team-manager",
+  "description": "Task & Team Manager for Orca: plan tasks, assign Orca Bots or a Bot team, launch a Leader session in a project workspace, coordinate members with native Bot requests, and accept results.",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Task & Team Manager board in Orca with pending and in-progress tasks"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-board.png",
+      "alt": "Task board with status columns, task cards and filters",
+      "caption": "Task board: statuses, filters and tasks assigned to a team or a single Bot"
+    },
+    {
+      "path": "assets/screenshot-teams.png",
+      "alt": "Teams page with a selected team, its leader agent and member Bots",
+      "caption": "Teams: batch-picked Orca Bots and the Leader session settings"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.327"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "manager",
+        "title": "Task & Team Manager",
+        "icon": "check",
+        "entry": "src/ui/panel.html",
+        "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "board",
+        "title": "Task & Team",
+        "extensions": [
+          ".taskmgr.json"
+        ],
+        "entry": "src/ui/board.html",
+        "priority": "default"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "board",
+        "title": "Open Task & Team board",
+        "extension": ".taskmgr.json"
+      }
+    ],
+    "commands": [
+      {
+        "id": "taskTeam.openBoard",
+        "title": "Task & Team Manager: Open board"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "summary",
+        "text": "Tasks",
+        "icon": "check",
+        "tooltip": "Task & Team Manager",
+        "command": "taskTeam.openBoard"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "notifyOnReview",
+        "title": "Notify when a task is ready for review",
+        "description": "Show a desktop notification when a leader or bot submits a task for acceptance.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "nodePath",
+        "title": "Node path for the task helper",
+        "description": "Path to node used when a leader runs the helper command. Leave empty to detect node on PATH.",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}

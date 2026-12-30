@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "task-team-manager",
   "name": "Task & Team Manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "fu827707013",
     "url": "https://github.com/fu827707013"
@@ -11,6 +11,7 @@
   "license": "MIT",
   "repository": "https://github.com/fu827707013/orca-task-team-manager",
   "description": "Task & Team Manager for Orca: plan tasks, assign Orca Bots or a Bot team, launch a Leader session in a project workspace, coordinate members with native Bot requests, and accept results.",
+  "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
     "alt": "Task & Team Manager board in Orca with pending and in-progress tasks"

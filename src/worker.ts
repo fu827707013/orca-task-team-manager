@@ -25,6 +25,7 @@ import {
   type HelperServer
 } from './helper'
 import { Store, clampText, cleanJson, errorMessage, newId, MAX_ACTIVITIES, MAX_COMMENTS, MAX_EVENTS } from './store'
+import { getWorkerLanguage, setWorkerLanguage, trw } from './shared/i18n'
 import type {
   AgentInfo,
   BotInfo,
@@ -76,13 +77,13 @@ function fail(message: string, code = 'invalid_params'): Error {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: '待处理',
-  in_progress: '进行中',
-  blocked: '阻塞中',
-  pending_review: '待验收',
-  done: '已完成',
-  cancelled: '已取消',
-  failed: '失败'
+  get pending() { return trw('待处理') },
+  get in_progress() { return trw('进行中') },
+  get blocked() { return trw('阻塞中') },
+  get pending_review() { return trw('待验收') },
+  get done() { return trw('已完成') },
+  get cancelled() { return trw('已取消') },
+  get failed() { return trw('失败') }
 }
 
 let active: {
@@ -194,7 +195,7 @@ function acquireLock(task: Task, workspaceKey: string, workspacePath?: string): 
   if (existing) {
     const other = store.data.tasks.find((t) => t.id === existing.taskId)
     throw fail(
-      `工作区正在被任务「${other?.title ?? existing.taskId}」占用（写锁）。请等待该任务完成/取消，或改为只读（不加锁）。`,
+      trw`工作区正在被任务「${other?.title ?? existing.taskId}」占用（写锁）。请等待该任务完成/取消，或改为只读（不加锁）。`,
       'conflict'
     )
   }
@@ -229,10 +230,10 @@ async function updateStatusBar(): Promise<void> {
     const counts = inboxCounts()
     const open = counts.pending + counts.active + counts.blocked + counts.pendingReview + counts.failed
     const attention = counts.pendingReview + counts.blocked + counts.failed
-    const text = attention > 0 ? `Tasks ${attention}!` : `Tasks ${open}`
+    const text = attention > 0 ? trw`任务 ${attention}!` : trw`任务 ${open}`
     const tooltip =
-      `Task & Team Manager · 待验收 ${counts.pendingReview} · 阻塞 ${counts.blocked} · ` +
-      `进行中 ${counts.active} · 待处理 ${counts.pending} · 失败 ${counts.failed}`
+      trw`任务与团队 · 待验收 ${counts.pendingReview} · 阻塞 ${counts.blocked} · ` +
+      trw`进行中 ${counts.active} · 待处理 ${counts.pending} · 失败 ${counts.failed}`
     await orca.host.call('statusBar.update', {
       id: 'summary',
       text: text.slice(0, 64),
@@ -272,7 +273,7 @@ let currentHelper: HelperStatus = {
   nodePath: null,
   scriptPath: '',
   runtimeFile: RUNTIME_FILE,
-  issue: 'helper not initialized'
+  issue: trw('Helper 尚未初始化')
 }
 
 async function resolveHelper(orca: OrcaWorkerApi): Promise<HelperStatus> {
@@ -292,7 +293,7 @@ async function resolveHelper(orca: OrcaWorkerApi): Promise<HelperStatus> {
       nodePath: null,
       scriptPath,
       runtimeFile: RUNTIME_FILE,
-      issue: '未找到 Node（用于 helper 写回子任务/提交验收）。可在插件设置中填写 nodePath；核心功能不受影响。'
+      issue: trw('未找到 Node（用于 helper 写回子任务/提交验收）。可在插件设置中填写 nodePath；核心功能不受影响。')
     }
   }
   if (!scriptExists) {
@@ -301,7 +302,7 @@ async function resolveHelper(orca: OrcaWorkerApi): Promise<HelperStatus> {
       nodePath,
       scriptPath,
       runtimeFile: RUNTIME_FILE,
-      issue: `helper 脚本不存在：${scriptPath}`
+      issue: trw`helper 脚本不存在：${scriptPath}`
     }
   }
   return { available: true, nodePath, scriptPath, runtimeFile: RUNTIME_FILE }
@@ -373,10 +374,10 @@ async function ensureMailboxTerminal(orca: OrcaWorkerApi, task: Task): Promise<s
     if (workspaces[0]) workspace = workspaces[0]
   }
   if (!workspace) {
-    throw fail('单 Bot 任务需要一个本地工作区来承载插件发件箱终端：请为任务选择工作区，或在 Orca 中打开一个本地工作区')
+    throw fail(trw('单 Bot 任务需要一个本地工作区来承载插件发件箱终端：请为任务选择工作区，或在 Orca 中打开一个本地工作区'))
   }
   const selector = workspace.id.startsWith('identity:') ? workspace.id : `path:${workspace.path}`
-  const createdHandle = await cli.terminalCreate(selector, 'Task & Team Manager 发件箱')
+  const createdHandle = await cli.terminalCreate(selector, trw('Task & Team Manager 发件箱'))
   await orca.storage.set('mailbox', { handle: createdHandle })
   return createdHandle
 }
@@ -436,9 +437,9 @@ function helperUsage(task: Task, helper: HelperStatus): string {
   const resultFile = resultFilePath(task.id)
   if (!helper.available || !helper.nodePath) {
     return [
-      '### 写回插件（helper 不可用）',
+      trw('### 写回插件（helper 不可用）'),
       '',
-      `当前未检测到可用的 Node helper。请把最终结果摘要写入文件：\`${resultFile}\`（UTF-8），并在回复中给出简要说明，由用户在插件界面中手动提交验收/建子任务。`,
+      trw`当前未检测到可用的 Node helper。请把最终结果摘要写入文件：\`${resultFile}\`（UTF-8），并在回复中给出简要说明，由用户在插件界面中手动提交验收/建子任务。`,
       ''
     ].join('\n')
   }
@@ -448,20 +449,20 @@ function helperUsage(task: Task, helper: HelperStatus): string {
   const id = task.id
   const token = task.helperToken
   return [
-    '### 写回插件（helper 命令）',
+    trw('### 写回插件（helper 命令）'),
     '',
-    '在 shell 中运行以下命令（`--task` 和 `--token` 必须原样使用）：',
+    trw('在 shell 中运行以下命令（`--task` 和 `--token` 必须原样使用）：'),
     '',
-    `- 查看任务状态：\`${base} status --task ${id} --token ${token}\``,
-    `- 新增子任务：\`${base} subtask add --task ${id} --token ${token} --title "<标题>" [--description "<说明>"] [--description-file <文件>] [--bot "<Bot 名称>"] [--priority high|medium|low]\``,
-    `- 更新状态：\`${base} task update --task ${id} --token ${token} --status blocked|in_progress|done --reason "<原因>"\``,
-    `  （\`done\` 只能用于子任务；主任务请用下面的 \`task submit\` 提交验收）`,
-    `- 提交验收：\`${base} task submit --task ${id} --token ${token} --result "<结果摘要>"\` 或 \`--result-file <文件路径>\``,
-    `- 添加评论：\`${base} comment add --task ${id} --token ${token} --text "<内容>"\` 或 \`--text-file <文件路径>\``,
+    trw`- 查看任务状态：\`${base} status --task ${id} --token ${token}\``,
+    trw`- 新增子任务：\`${base} subtask add --task ${id} --token ${token} --title "<标题>" [--description "<说明>"] [--description-file <文件>] [--bot "<Bot 名称>"] [--priority high|medium|low]\``,
+    trw`- 更新状态：\`${base} task update --task ${id} --token ${token} --status blocked|in_progress|done --reason "<原因>"\``,
+    trw`  （\`done\` 只能用于子任务；主任务请用下面的 \`task submit\` 提交验收）`,
+    trw`- 提交验收：\`${base} task submit --task ${id} --token ${token} --result "<结果摘要>"\` 或 \`--result-file <文件路径>\``,
+    trw`- 添加评论：\`${base} comment add --task ${id} --token ${token} --text "<内容>"\` 或 \`--text-file <文件路径>\``,
     '',
-    `备用：如果 helper 调用失败或不可用，把最终结果摘要写入文件 \`${resultFile}\`（UTF-8）；插件在提交验收时会读取它。`,
-    '说明：参数包含空格或引号时用双引号包裹；长文本先写入文件，再用 `--result-file` / `--description-file` / `--text-file` 传入。',
-    '`task submit` 会把任务置为待验收，由用户确认通过或退回；不要把主任务自己标记为 done。',
+    trw`备用：如果 helper 调用失败或不可用，把最终结果摘要写入文件 \`${resultFile}\`（UTF-8）；插件在提交验收时会读取它。`,
+    trw('说明：参数包含空格或引号时用双引号包裹；长文本先写入文件，再用 `--result-file` / `--description-file` / `--text-file` 传入。'),
+    trw('`task submit` 会把任务置为待验收，由用户确认通过或退回；不要把主任务自己标记为 done。'),
     ''
   ].join('\n')
 }
@@ -474,58 +475,58 @@ function teamBrief(
 ): string {
   const memberLines =
     members.length === 0
-      ? ['- （团队未配置成员 Bot；你可以在本会话中自行完成，或告知用户添加成员。）']
+      ? [trw('- （团队未配置成员 Bot；你可以在本会话中自行完成，或告知用户添加成员。）')]
       : members.map((m) => {
           const extra = [m.roleNote, m.specialty].filter((s) => s && s.trim().length > 0).join(' · ')
-          return `- ${m.botName}${extra ? `：${extra}` : ''}`
+          return `- ${m.botName}${extra ? trw`：${extra}` : ''}`
         })
   const instructions =
     team.instructions && team.instructions.trim().length > 0
       ? team.instructions.trim()
       : [
-          '你是团队 Leader，负责分析任务、决定是否拆分、把子任务交给合适的成员 Bot，并汇总结果。',
-          '简单任务可以自己完成；需要成员参与时，用 Orca 原生 bot 请求把要求发给他们并等待回答。',
-          '成员的回答会回到本会话；把关键进展/阻塞通过 helper 写回插件，完成后提交验收。'
+          trw('你是团队 Leader，负责分析任务、决定是否拆分、把子任务交给合适的成员 Bot，并汇总结果。'),
+          trw('简单任务可以自己完成；需要成员参与时，用 Orca 原生 bot 请求把要求发给他们并等待回答。'),
+          trw('成员的回答会回到本会话；把关键进展/阻塞通过 helper 写回插件，完成后提交验收。')
         ].join('\n')
   return [
-    `# 任务说明：${task.title}`,
+    trw`# 任务说明：${task.title}`,
     '',
-    '## 任务',
-    `- 任务 ID：${task.id}`,
-    `- 优先级：${PY_LABEL[task.priority] ?? task.priority}`,
-    `- 项目：${task.projectName ?? '（未指定）'}`,
-    `- 工作区：${task.workspaceName ?? '（未指定）'}${task.workspacePath ? `（${task.workspacePath}）` : ''}`,
+    trw('## 任务'),
+    trw`- 任务 ID：${task.id}`,
+    trw`- 优先级：${PY_LABEL[task.priority] ?? task.priority}`,
+    trw`- 项目：${task.projectName ?? trw('（未指定）')}`,
+    trw`- 工作区：${task.workspaceName ?? trw('（未指定）')}${task.workspacePath ? trw`（${task.workspacePath}）` : ''}`,
     '',
-    '### 任务描述',
-    task.description || '（无描述）',
+    trw('### 任务描述'),
+    task.description || trw('（无描述）'),
     '',
-    '### 验收要求',
+    trw('### 验收要求'),
     task.acceptanceCriteria && task.acceptanceCriteria.trim().length > 0
       ? task.acceptanceCriteria
-      : '（未填写验收要求，请给出清晰的结果摘要）',
+      : trw('（未填写验收要求，请给出清晰的结果摘要）'),
     '',
-    '## 团队指令',
+    trw('## 团队指令'),
     instructions,
     '',
-    '## 团队成员（Orca Bots；角色/专长来自各自 Bot 的 SOUL 与配置，成员按自身设定响应请求）',
+    trw('## 团队成员（Orca Bot；角色/专长来自各自 Bot 的 SOUL 与配置，成员按自身设定响应请求）'),
     ...memberLines,
     '',
-    '## 协作方式（Orca 原生 Bot 请求）',
+    trw('## 协作方式（Orca 原生 Bot 请求）'),
     '',
-    '使用 Orca 原生能力询问或指派成员，回答会自动回到本会话（原生显示为“已询问 …”卡片和 Bot 的 `Re:` 回复）：',
+    trw('使用 Orca 原生能力询问或指派成员，回答会自动回到本会话（原生显示为“已询问 …”卡片和 Bot 的 `Re:` 回复）：'),
     '',
-    '- 派活/交接：`orca orchestration send --to bot:<成员名称> --type handoff --chat new --subject "<主题>" --body "<要求与上下文>"`',
-    '- 提问/评审：`orca orchestration send --to bot:<成员名称> --type question --chat new --subject "<主题>" --body "<问题>"`',
-    '- `--chat new` 会给该 Bot 新建一个独立会话（标题以主题和发送方命名）；省略它则发送到该 Bot 的 Home Chat；`--body-file <文件>` 可发送较长的内容。',
-    '- 目标 Bot 暂停、不存在或类型不合法时会被 Orca 拒绝并在会话中提示；换其他成员或在回复中说明。',
-    '- 发送请求后如何等回答：可以让本轮结束，Bot 的回答会作为邮件/新消息回到本会话并唤醒下一轮；也可以在同一轮里用 shell 运行 `orca orchestration check --wait --timeout-ms 120000` 收取回答。**不要**调用 `wait_agent` 之类可能无限空等的工具，也不要没有超时的死等；等待超过约 2 分钟没有回答时，用 helper 标记 blocked 并在回复里说明。',
-    '- 不要在成员会话中直接改动本插件的数据文件；协作细节通过原生请求完成，任务进度通过下面的 helper 写回。',
+    trw('- 派活/交接：`orca orchestration send --to bot:<成员名称> --type handoff --chat new --subject "<主题>" --body "<要求与上下文>"`'),
+    trw('- 提问/评审：`orca orchestration send --to bot:<成员名称> --type question --chat new --subject "<主题>" --body "<问题>"`'),
+    trw('- `--chat new` 会给该 Bot 新建一个独立会话（标题以主题和发送方命名）；省略它则发送到该 Bot 的 Home Chat；`--body-file <文件>` 可发送较长的内容。'),
+    trw('- 目标 Bot 暂停、不存在或类型不合法时会被 Orca 拒绝并在会话中提示；换其他成员或在回复中说明。'),
+    trw('- 发送请求后如何等回答：可以让本轮结束，Bot 的回答会作为邮件/新消息回到本会话并唤醒下一轮；也可以在同一轮里用 shell 运行 `orca orchestration check --wait --timeout-ms 120000` 收取回答。**不要**调用 `wait_agent` 之类可能无限空等的工具，也不要没有超时的死等；等待超过约 2 分钟没有回答时，用 helper 标记 blocked 并在回复里说明。'),
+    trw('- 不要在成员会话中直接改动本插件的数据文件；协作细节通过原生请求完成，任务进度通过下面的 helper 写回。'),
     '',
-    '## 工作目录与限制',
+    trw('## 工作目录与限制'),
     '',
-    `- 项目工作区路径：${task.workspacePath ?? '（未指定）'}`,
-    '- 只修改任务需要的文件；同一目录的写入任务由插件串行调度。不要启动/停止用户的其他会话。',
-    '- 如果任务需要用户补充信息或授权，使用 helper 标记 blocked 并在回复中说明原因。',
+    trw`- 项目工作区路径：${task.workspacePath ?? trw('（未指定）')}`,
+    trw('- 只修改任务需要的文件；同一目录的写入任务由插件串行调度。不要启动/停止用户的其他会话。'),
+    trw('- 如果任务需要用户补充信息或授权，使用 helper 标记 blocked 并在回复中说明原因。'),
     '',
     helperUsage(task, helper)
   ].join('\n')
@@ -537,41 +538,41 @@ function singleBotBrief(
   helper: HelperStatus
 ): string {
   return [
-    `# 任务：${task.title}`,
+    trw`# 任务：${task.title}`,
     '',
-    '## 基本信息',
-    `- 任务 ID：${task.id}`,
-    `- 执行方式：单 Bot（${bot.name}）`,
-    `- 优先级：${PY_LABEL[task.priority] ?? task.priority}`,
-    `- 项目：${task.projectName ?? '（未指定）'}`,
-    `- 工作区：${task.workspaceName ?? '（未指定）'}${task.workspacePath ? `（${task.workspacePath}）` : ''}`,
+    trw('## 基本信息'),
+    trw`- 任务 ID：${task.id}`,
+    trw`- 执行方式：单 Bot（${bot.name}）`,
+    trw`- 优先级：${PY_LABEL[task.priority] ?? task.priority}`,
+    trw`- 项目：${task.projectName ?? trw('（未指定）')}`,
+    trw`- 工作区：${task.workspaceName ?? trw('（未指定）')}${task.workspacePath ? trw`（${task.workspacePath}）` : ''}`,
     '',
-    '## 任务描述',
-    task.description || '（无描述）',
+    trw('## 任务描述'),
+    task.description || trw('（无描述）'),
     '',
-    '## 验收要求',
+    trw('## 验收要求'),
     task.acceptanceCriteria && task.acceptanceCriteria.trim().length > 0
       ? task.acceptanceCriteria
-      : '（未填写验收要求，请给出清晰的结果摘要）',
+      : trw('（未填写验收要求，请给出清晰的结果摘要）'),
     '',
-    '## 要求',
-    '- 请独立完成该任务；完成过程中按需使用项目工作区/工具。不要改动本插件的数据文件。',
-    '- 完成后优先通过 helper 的 `task submit` 提交结果；若 helper 不可用，请按 Orca 原生 bot 请求的提示用 `orca orchestration reply` 回复结果（插件会从发件箱读取该回复作为结果），并在聊天中简要说明。',
+    trw('## 要求'),
+    trw('- 请独立完成该任务；完成过程中按需使用项目工作区/工具。不要改动本插件的数据文件。'),
+    trw('- 完成后优先通过 helper 的 `task submit` 提交结果；若 helper 不可用，请按 Orca 原生 bot 请求的提示用 `orca orchestration reply` 回复结果（插件会从发件箱读取该回复作为结果），并在聊天中简要说明。'),
     '',
     helperUsage(task, helper)
   ].join('\n')
 }
 
-const PY_LABEL: Record<Priority, string> = { high: '高', medium: '中', low: '低' }
+const PY_LABEL: Record<Priority, string> = { high: trw('高'), medium: trw('中'), low: trw('低') }
 
 /** Short prompt passed to `orca agent launch --prompt`; full details live in the brief file. */
 function leaderPrompt(task: Task, briefPath: string): string {
   return [
-    `你是任务「${task.title}」的 Leader。`,
-    `请先读取任务说明文件：${briefPath}`,
-    '说明中包含团队指令、成员 Bot 列表、原生协作方式（orca orchestration send）和 helper 命令。',
-    '按说明完成：需要成员参与时用原生 bot 请求，任务进度用 helper 写回，完成后提交验收并在回复中给出简要结果。',
-    `任务 ID：${task.id}`
+    trw`你是任务「${task.title}」的 Leader。`,
+    trw`请先读取任务说明文件：${briefPath}`,
+    trw('说明中包含团队指令、成员 Bot 列表、原生协作方式（orca orchestration send）和 helper 命令。'),
+    trw('按说明完成：需要成员参与时用原生 bot 请求，任务进度用 helper 写回，完成后提交验收并在回复中给出简要结果。'),
+    trw`任务 ID：${task.id}`
   ].join('\n')
 }
 
@@ -615,7 +616,7 @@ async function getFocusedWorkspaceId(orca: OrcaWorkerApi): Promise<string | null
 
 function validateTaskFields(input: SavedInput, existing?: Task): SavedInput {
   const title = clampText(String(input.title ?? '').trim(), MAX_TITLE)
-  if (!title) throw fail('任务标题不能为空')
+  if (!title) throw fail(trw('任务标题不能为空'))
   const description = clampText(String(input.description ?? ''), MAX_DESCRIPTION)
   const acceptanceCriteria =
     input.acceptanceCriteria === undefined || input.acceptanceCriteria === null
@@ -636,13 +637,13 @@ function validateTaskFields(input: SavedInput, existing?: Task): SavedInput {
   const projectName = input.projectName ? clampText(String(input.projectName), 200) : undefined
 
   if (executionType === 'team') {
-    if (!teamId) throw fail('Team 任务必须选择一个 Team')
+    if (!teamId) throw fail(trw('团队任务必须选择一个团队'))
   } else if (!assignedBotId && !assignedBotName) {
-    throw fail('单 Bot 任务必须选择一个 Bot')
+    throw fail(trw('单 Bot 任务必须选择一个 Bot'))
   }
   if (parentTaskId) {
-    if (existing && parentTaskId === existing.id) throw fail('任务不能作为自己的父任务')
-    if (parentTaskId === input.id) throw fail('任务不能作为自己的父任务')
+    if (existing && parentTaskId === existing.id) throw fail(trw('任务不能作为自己的父任务'))
+    if (parentTaskId === input.id) throw fail(trw('任务不能作为自己的父任务'))
   }
   return {
     ...(input.id ? { id: input.id } : {}),
@@ -666,11 +667,11 @@ function validateTaskFields(input: SavedInput, existing?: Task): SavedInput {
 
 function validateTeamInput(input: TeamInput): TeamInput {
   const name = clampText(String(input.name ?? '').trim(), 100)
-  if (!name) throw fail('团队名称不能为空')
+  if (!name) throw fail(trw('团队名称不能为空'))
   const leaderAgent = clampText(String(input.leaderAgent ?? '').trim(), 100)
-  if (!leaderAgent) throw fail('团队必须选择 Leader 使用的 Agent')
+  if (!leaderAgent) throw fail(trw('团队必须选择 Leader 使用的 Agent'))
   const membersRaw = Array.isArray(input.members) ? input.members : []
-  if (membersRaw.length > 64) throw fail('团队成员最多 64 个')
+  if (membersRaw.length > 64) throw fail(trw('团队成员最多 64 个'))
   const seen = new Set<string>()
   const members: TeamMember[] = []
   for (const raw of membersRaw) {
@@ -701,11 +702,11 @@ function validateTeamInput(input: TeamInput): TeamInput {
 async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
   const { store } = requireActive()
   const team = store.data.teams.find((t) => t.id === task.teamId)
-  if (!team) throw fail('任务关联的 Team 不存在，请重新选择 Team')
-  if (!task.workspaceId) throw fail('Team 任务需要一个本地工作区：请先编辑任务并选择工作区')
+  if (!team) throw fail(trw('任务关联的团队不存在，请重新选择团队'))
+  if (!task.workspaceId) throw fail(trw('团队任务需要一个本地工作区：请先编辑任务并选择工作区'))
   const ws = await findWorkspace(task.workspaceId)
-  if (!ws) throw fail('任务选择的工作区不在本机 Orca 工作区列表中，请重新选择工作区')
-  if (!ws.path || !isAbsolute(ws.path)) throw fail('请选择本地工作区（SSH/WSL/远端工作区暂不支持）')
+  if (!ws) throw fail(trw('任务选择的工作区不在本机 Orca 工作区列表中，请重新选择工作区'))
+  if (!ws.path || !isAbsolute(ws.path)) throw fail(trw('请选择本地工作区（SSH/WSL/远端工作区暂不支持）'))
   if (!task.workspaceName || !task.workspacePath) {
     task.workspaceName = ws.name
     task.workspacePath = ws.path
@@ -719,11 +720,11 @@ async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
     const bot =
       bots.find((b) => (member.botId && b.id === member.botId) || b.name === member.botName) ?? null
     if (!bot) {
-      unavailable.push(`找不到 Bot「${member.botName}」`)
+      unavailable.push(trw`找不到 Bot「${member.botName}」`)
       continue
     }
     if (bot.paused) {
-      unavailable.push(`Bot「${bot.name}」已暂停`)
+      unavailable.push(trw`Bot「${bot.name}」已暂停`)
       continue
     }
     memberDetails.push({
@@ -734,7 +735,7 @@ async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
     })
   }
   if (unavailable.length > 0) {
-    throw fail(`团队成员不可用：${unavailable.join('；')}。请在 Teams 中更新成员或取消暂停后再启动。`)
+    throw fail(trw`团队成员不可用：${unavailable.join(trw('；'))}。请在「团队」标签页更新成员或取消暂停后再启动。`)
   }
 
   await ensureViewFiles(ws.path)
@@ -755,7 +756,7 @@ async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
   const now = Date.now()
   if (outcome.kind === 'structured') {
     const sessionId = outcome.sessionId ?? ''
-    if (!sessionId) throw fail('Leader 会话已启动但未返回 sessionId')
+    if (!sessionId) throw fail(trw('Leader 会话已启动但未返回 sessionId'))
     let paneKey: string | undefined
     try {
       const shown = await cli.agentShow(sessionId)
@@ -783,13 +784,13 @@ async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
     pushActivity(
       task.id,
       'session_started',
-      `已在工作区「${ws.name}」启动 Leader 会话（chat，${sessionId.slice(0, 8)}…）`,
+      trw`已在工作区「${ws.name}」启动 Leader 会话（chat，${sessionId.slice(0, 8)}…）`,
       'plugin',
       { sessionId, kind: 'workspace_chat', workspaceId: ws.id, paneKey }
     )
   } else {
     const handle = outcome.handle ?? ''
-    if (!handle) throw fail('Leader 终端已启动但未返回终端句柄')
+    if (!handle) throw fail(trw('Leader 终端已启动但未返回终端句柄'))
     store.data.sessions.push({
       id: newId('ses'),
       taskId: task.id,
@@ -810,7 +811,7 @@ async function startTeamTask(orca: OrcaWorkerApi, task: Task): Promise<void> {
     pushActivity(
       task.id,
       'session_started',
-      `已在工作区「${ws.name}」启动 Leader 会话（terminal 回退${launch.receipt?.detail ? `：${clampText(launch.receipt.detail, 200)}` : ''}）`,
+      trw`已在工作区「${ws.name}」启动 Leader 会话（terminal 回退${launch.receipt?.detail ? trw`：${clampText(launch.receipt.detail, 200)}` : ''}）`,
       'plugin',
       { handle, kind: 'workspace_terminal', workspaceId: ws.id, paneKey: outcome.paneKey }
     )
@@ -822,12 +823,12 @@ async function startSingleBotTask(task: Task): Promise<void> {
   const { store, orca } = requireActive()
   const botId = task.assignedBotId
   const botName = task.assignedBotName
-  if (!botId && !botName) throw fail('单 Bot 任务缺少目标 Bot')
+  if (!botId && !botName) throw fail(trw('单 Bot 任务缺少目标 Bot'))
   const bots = await cli.botList()
   const bot =
     bots.find((b) => (botId && b.id === botId) || (botName && b.name === botName)) ?? null
-  if (!bot) throw fail(`找不到目标 Bot「${botName ?? botId}」；请编辑任务重新选择 Bot`)
-  if (bot.paused) throw fail(`Bot「${bot.name}」已暂停；请先在 Orca 中恢复该 Bot 后再启动任务`)
+  if (!bot) throw fail(trw`找不到目标 Bot「${botName ?? botId}」；请编辑任务重新选择 Bot`)
+  if (bot.paused) throw fail(trw`Bot「${bot.name}」已暂停；请先在 Orca 中恢复该 Bot 后再启动任务`)
   if (task.workspaceId && (!task.workspacePath || !task.workspaceName)) {
     try {
       const ws = await findWorkspace(task.workspaceId)
@@ -859,7 +860,7 @@ async function startSingleBotTask(task: Task): Promise<void> {
       from: mailboxHandle
     })
   } catch (error) {
-    throw fail(`向 Bot「${bot.name}」发送请求失败：${errorMessage(error)}`)
+    throw fail(trw`向 Bot「${bot.name}」发送请求失败：${errorMessage(error)}`)
   }
   let chatId: string | undefined
   for (let attempt = 0; attempt < 6 && !chatId; attempt++) {
@@ -903,7 +904,7 @@ async function startSingleBotTask(task: Task): Promise<void> {
     pushActivity(
       task.id,
       'session_started',
-      `已向 Bot「${bot.name}」发起新对话（chat ${chatId.slice(0, 8)}…）`,
+      trw`已向 Bot「${bot.name}」发起新对话（chat ${chatId.slice(0, 8)}…）`,
       'plugin',
       { sessionId: chatId, kind: 'bot_chat', paneKey, messageId: requestMessageId }
     )
@@ -911,7 +912,7 @@ async function startSingleBotTask(task: Task): Promise<void> {
     pushActivity(
       task.id,
       'session_start_warning',
-      `已向 Bot「${bot.name}」发送请求，但未定位到新建的对话；请用 orca bot chats --bot ${bot.name} --all 查看`,
+      trw`已向 Bot「${bot.name}」发送请求，但未定位到新建的对话；请用 orca bot chats --bot ${bot.name} --all 查看`,
       'plugin'
     )
   }
@@ -984,14 +985,14 @@ function latestSession(taskId: string): TaskSession | undefined {
 async function sendFeedback(orca: OrcaWorkerApi, session: TaskSession, text: string): Promise<void> {
   if (session.kind === 'workspace_chat' || session.kind === 'bot_chat') {
     const result = await cli.agentSend(session.sessionId, text)
-    if (result.status === 'refused') throw new Error(String(result.message ?? '会话拒绝接收反馈'))
+    if (result.status === 'refused') throw new Error(String(result.message ?? trw('会话拒绝接收反馈')))
     return
   }
   // Terminal leader fallback: use Orca's documented orchestration mail (never type into agent input).
   await cli.orchestrationSendToHandle({
     handle: session.sessionId,
     type: 'question',
-    subject: '验收反馈',
+    subject: trw('验收反馈'),
     body: text
   })
   orca.log(`[task-team] sent review feedback to terminal ${session.sessionId}`)
@@ -1083,11 +1084,11 @@ async function handleHelperRequest(request: HelperRequest): Promise<HelperRespon
           ...(botName ? { startedAt: now } : {})
         }
         store.data.tasks.push(subtask)
-        pushActivity(subtask.id, 'task_created', `由 Leader 创建的子任务：${title}${botName ? `（指派 ${botName}）` : ''}`, 'leader')
+        pushActivity(subtask.id, 'task_created', trw`由 Leader 创建的子任务：${title}${botName ? trw`（指派 ${botName}）` : ''}`, 'leader')
         pushActivity(
           current.id,
           'subtask_added',
-          `Leader 拆分子任务：${title}${botName ? ` → ${botName}` : ''}`,
+          trw`Leader 拆分子任务：${title}${botName ? ` → ${botName}` : ''}`,
           'leader',
           { subtaskId: subtask.id }
         )
@@ -1115,29 +1116,29 @@ async function handleHelperRequest(request: HelperRequest): Promise<HelperRespon
           current.completedAt = now
           current.blockReason = undefined
           current.blockSource = undefined
-          pushActivity(current.id, 'task_done', 'Leader 标记子任务完成', 'leader')
+          pushActivity(current.id, 'task_done', trw('Leader 标记子任务完成'), 'leader')
         } else if (status === 'blocked') {
           if (current.status === 'pending_review') {
             return { ok: false, error: 'task is waiting for review; the user must reject it before it can be blocked' }
           }
-          const reason = clampText(String(request.reason ?? '').trim(), 500) || 'Leader 标记任务阻塞'
+          const reason = clampText(String(request.reason ?? '').trim(), 500) || trw('Leader 标记任务阻塞')
           current.status = 'blocked'
           current.blockReason = reason
           current.blockSource = 'helper'
-          pushActivity(current.id, 'task_blocked', `Leader 标记阻塞：${reason}`, 'leader')
+          pushActivity(current.id, 'task_blocked', trw`Leader 标记阻塞：${reason}`, 'leader')
         } else if (status === 'in_progress') {
           current.status = 'in_progress'
           current.blockReason = undefined
           current.blockSource = undefined
-          pushActivity(current.id, 'task_resumed', 'Leader 标记任务继续执行', 'leader')
+          pushActivity(current.id, 'task_resumed', trw('Leader 标记任务继续执行'), 'leader')
         } else if (status === 'pending_review') {
           current.status = 'pending_review'
           current.submittedAt = now
           current.blockReason = undefined
           current.blockSource = undefined
-          pushActivity(current.id, 'task_submitted', 'Leader 提交验收', 'leader')
+          pushActivity(current.id, 'task_submitted', trw('Leader 提交验收'), 'leader')
           if (!current.parentTaskId) {
-            await notify(`任务待验收：${current.title}`, current.result?.slice(0, 200))
+            await notify(trw`任务待验收：${current.title}`, current.result?.slice(0, 200))
           }
         }
         current.updatedAt = now
@@ -1167,11 +1168,11 @@ async function handleHelperRequest(request: HelperRequest): Promise<HelperRespon
         current.blockReason = undefined
         current.blockSource = undefined
         current.updatedAt = now
-        pushActivity(current.id, 'task_submitted', '提交验收', 'leader')
+        pushActivity(current.id, 'task_submitted', trw('提交验收'), 'leader')
         await store.saveTasks()
         await store.saveActivities()
         if (!current.parentTaskId) {
-          await notify(`任务待验收：${current.title}`, current.result?.slice(0, 200))
+          await notify(trw`任务待验收：${current.title}`, current.result?.slice(0, 200))
         }
         postChange('task.submit')
         await updateStatusBar()
@@ -1253,19 +1254,19 @@ async function handleAgentStatus(
         task.blockSource = undefined
         task.updatedAt = now
         tasksDirty = true
-        pushActivity(task.id, 'task_resumed', '会话恢复执行', 'plugin')
+        pushActivity(task.id, 'task_resumed', trw('会话恢复执行'), 'plugin')
         activitiesDirty = true
       }
     } else if (payload.state === 'blocked' || payload.state === 'waiting') {
       if (task.status === 'in_progress' || (task.status === 'blocked' && task.blockSource === 'session')) {
-        const reason = payload.state === 'waiting' ? '会话等待用户输入' : '会话需要用户处理（授权/问题）'
+        const reason = payload.state === 'waiting' ? trw('会话等待用户输入') : trw('会话需要用户处理（授权/问题）')
         if (task.status !== 'blocked' || task.blockReason !== reason) {
           task.status = 'blocked'
           task.blockReason = reason
           task.blockSource = 'session'
           task.updatedAt = now
           tasksDirty = true
-          pushActivity(task.id, 'task_blocked', `任务阻塞：${reason}`, 'plugin')
+          pushActivity(task.id, 'task_blocked', trw`任务阻塞：${reason}`, 'plugin')
           activitiesDirty = true
         }
       }
@@ -1283,7 +1284,7 @@ async function handleAgentStatus(
         pushActivity(
           task.id,
           'session_done',
-          `会话本轮结束${outcome ? `（${outcome}）` : ''}；若结果已完成可在插件中提交验收`,
+          trw`会话本轮结束${outcome ? trw`（${outcome}）` : ''}；若结果已完成可在插件中提交验收`,
           'plugin',
           { paneKey: payload.paneKey, state: payload.state, outcome }
         )
@@ -1320,7 +1321,7 @@ async function openView(
   if (input.kind === 'task') {
     if (!input.taskId) throw fail('missing taskId')
     const task = store.data.tasks.find((t) => t.id === input.taskId)
-    if (!task) throw fail('任务不存在')
+    if (!task) throw fail(trw('任务不存在'))
     ui.taskId = task.id
     ui.tab = 'tasks'
     ui.inbox = false
@@ -1328,7 +1329,7 @@ async function openView(
   } else if (input.kind === 'team') {
     if (!input.teamId) throw fail('missing teamId')
     const team = store.data.teams.find((t) => t.id === input.teamId)
-    if (!team) throw fail('团队不存在')
+    if (!team) throw fail(trw('团队不存在'))
     ui.teamId = team.id
     ui.tab = 'teams'
   } else {
@@ -1341,7 +1342,7 @@ async function openView(
   let workspace: WorkspaceRow | null = null
   if (input.workspaceId) {
     workspace = await findWorkspace(input.workspaceId)
-    if (!workspace) throw fail('选择的工作区不可用（仅支持本地工作区）')
+    if (!workspace) throw fail(trw('选择的工作区不可用（仅支持本地工作区）'))
   }
   if (!workspace && input.kind === 'task' && input.taskId) {
     const task = store.data.tasks.find((t) => t.id === input.taskId)
@@ -1359,9 +1360,9 @@ async function openView(
     const { workspaces } = await listLocalWorkspaces()
     if (workspaces.length === 1) workspace = workspaces[0]
   }
-  if (!workspace) throw fail('请先打开一个本地工作区，或在任务里选择项目工作区；远端/SSH/WSL 工作区暂不支持全宽看板标签页')
+  if (!workspace) throw fail(trw('请先打开一个本地工作区，或在任务里选择项目工作区；远端/SSH/WSL 工作区暂不支持全宽看板标签页'))
   if (!workspace.path || !isAbsolute(workspace.path)) {
-    throw fail('无法解析该工作区的本地路径（仅支持本机工作区）')
+    throw fail(trw('无法解析该工作区的本地路径（仅支持本机工作区）'))
   }
   await ensureViewFiles(workspace.path)
   await orca.host.call('editor.open', { workspaceId: workspace.id, path: BOARD_REL })
@@ -1386,7 +1387,7 @@ async function buildSnapshot(): Promise<Snapshot> {
 async function taskDetail(id: string) {
   const { store } = requireActive()
   const task = store.data.tasks.find((t) => t.id === id)
-  if (!task) throw fail('任务不存在')
+  if (!task) throw fail(trw('任务不存在'))
   const parentTask = task.parentTaskId
     ? store.data.tasks.find((t) => t.id === task.parentTaskId)
     : undefined
@@ -1419,35 +1420,35 @@ async function saveTask(input: SavedInput): Promise<PublicTask> {
   const now = Date.now()
   if (fields.id) {
     const existing = store.data.tasks.find((t) => t.id === fields.id)
-    if (!existing) throw fail('任务不存在')
+    if (!existing) throw fail(trw('任务不存在'))
     const activeStatus = existing.status === 'in_progress' || existing.status === 'pending_review'
     if (activeStatus) {
       const blockedChanges: string[] = []
       const changed = (next: string | undefined, current: string | undefined) =>
         next !== undefined && next !== (current ?? '')
-      if (fields.executionType !== existing.executionType) blockedChanges.push('执行方式')
-      if (changed(fields.teamId, existing.teamId)) blockedChanges.push('Team')
+      if (fields.executionType !== existing.executionType) blockedChanges.push(trw('执行方式'))
+      if (changed(fields.teamId, existing.teamId)) blockedChanges.push(trw('团队'))
       if (
         changed(fields.assignedBotId, existing.assignedBotId) ||
         changed(fields.assignedBotName, existing.assignedBotName)
       ) {
-        blockedChanges.push('执行 Bot')
+        blockedChanges.push(trw('执行 Bot'))
       }
-      if (changed(fields.workspaceId, existing.workspaceId)) blockedChanges.push('工作区')
-      if (changed(fields.parentTaskId, existing.parentTaskId)) blockedChanges.push('父任务')
+      if (changed(fields.workspaceId, existing.workspaceId)) blockedChanges.push(trw('工作区'))
+      if (changed(fields.parentTaskId, existing.parentTaskId)) blockedChanges.push(trw('父任务'))
       if (blockedChanges.length > 0) {
-        throw fail(`任务进行中，不能修改：${blockedChanges.join('、')}`)
+        throw fail(trw`任务进行中，不能修改：${blockedChanges.join(trw('、'))}`)
       }
     }
     if (fields.parentTaskId) {
-      if (fields.parentTaskId === existing.id) throw fail('任务不能作为自己的父任务')
+      if (fields.parentTaskId === existing.id) throw fail(trw('任务不能作为自己的父任务'))
       const parent = store.data.tasks.find((t) => t.id === fields.parentTaskId)
-      if (!parent) throw fail('父任务不存在')
+      if (!parent) throw fail(trw('父任务不存在'))
       // cycle check
       let cursor: Task | undefined = parent
       const seen = new Set<string>()
       while (cursor && !seen.has(cursor.id)) {
-        if (cursor.id === existing.id) throw fail('父子关系不能形成循环')
+        if (cursor.id === existing.id) throw fail(trw('父子关系不能形成循环'))
         seen.add(cursor.id)
         cursor = cursor.parentTaskId
           ? store.data.tasks.find((t) => t.id === cursor!.parentTaskId)
@@ -1457,7 +1458,7 @@ async function saveTask(input: SavedInput): Promise<PublicTask> {
     const team = fields.executionType === 'team' && fields.teamId
       ? store.data.teams.find((t) => t.id === fields.teamId)
       : undefined
-    if (fields.executionType === 'team' && !team) throw fail('所选 Team 不存在')
+    if (fields.executionType === 'team' && !team) throw fail(trw('所选团队不存在'))
     Object.assign(existing, {
       title: fields.title,
       description: fields.description,
@@ -1488,7 +1489,7 @@ async function saveTask(input: SavedInput): Promise<PublicTask> {
       existing.assignedBotId = undefined
       existing.assignedBotName = undefined
     }
-    pushActivity(existing.id, 'task_updated', '任务已更新', 'user')
+    pushActivity(existing.id, 'task_updated', trw('任务已更新'), 'user')
     await store.saveTasks()
     await store.saveActivities()
     postChange('task.save')
@@ -1499,11 +1500,11 @@ async function saveTask(input: SavedInput): Promise<PublicTask> {
   const team = fields.executionType === 'team' && fields.teamId
     ? store.data.teams.find((t) => t.id === fields.teamId)
     : undefined
-  if (fields.executionType === 'team' && !team) throw fail('所选 Team 不存在')
+  if (fields.executionType === 'team' && !team) throw fail(trw('所选团队不存在'))
   let parent: Task | undefined
   if (fields.parentTaskId) {
     parent = store.data.tasks.find((t) => t.id === fields.parentTaskId)
-    if (!parent) throw fail('父任务不存在')
+    if (!parent) throw fail(trw('父任务不存在'))
   }
   const task: Task = {
     id: newId('task'),
@@ -1532,9 +1533,9 @@ async function saveTask(input: SavedInput): Promise<PublicTask> {
     task.workspacePath = parent.workspacePath
   }
   store.data.tasks.push(task)
-  pushActivity(task.id, 'task_created', '任务已创建', 'user')
+  pushActivity(task.id, 'task_created', trw('任务已创建'), 'user')
   if (parent) {
-    pushActivity(parent.id, 'subtask_added', `新增子任务：${task.title}`, 'user', { subtaskId: task.id })
+    pushActivity(parent.id, 'subtask_added', trw`新增子任务：${task.title}`, 'user', { subtaskId: task.id })
   }
   await store.saveTasks()
   await store.saveActivities()
@@ -1550,7 +1551,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     nodePath: null,
     scriptPath: helperScriptPath(),
     runtimeFile: RUNTIME_FILE,
-    issue: 'initializing'
+    issue: trw('正在初始化')
   }
   const state = {
     orca,
@@ -1574,7 +1575,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     currentHelper = {
       ...currentHelper,
       available: false,
-      issue: `helper IPC 启动失败：${errorMessage(error)}`
+      issue: trw`helper IPC 启动失败：${errorMessage(error)}`
     }
   }
 
@@ -1588,12 +1589,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.delete', async ({ id }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       if (task.status === 'in_progress' || task.status === 'pending_review') {
-        throw fail('进行中或待验收的任务不能删除；请先取消或完成验收')
+        throw fail(trw('进行中或待验收的任务不能删除；请先取消或完成验收'))
       }
       if (store.data.tasks.some((t) => t.parentTaskId === id)) {
-        throw fail('该任务还有子任务，请先处理子任务')
+        throw fail(trw('该任务还有子任务，请先处理子任务'))
       }
       const hadLock = releaseLock(id)
       store.data.tasks = store.data.tasks.filter((t) => t.id !== id)
@@ -1619,11 +1620,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.start', async ({ id, focus }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       if (task.status !== 'pending' && task.status !== 'failed') {
-        throw fail(`任务当前状态为「${STATUS_LABEL[task.status] ?? task.status}」，只有待处理或失败任务可以启动`)
+        throw fail(trw`任务当前状态为「${STATUS_LABEL[task.status] ?? task.status}」，只有待处理或失败任务可以启动`)
       }
-      if (startingTasks.has(id)) throw fail('任务正在启动，请稍候')
+      if (startingTasks.has(id)) throw fail(trw('任务正在启动，请稍候'))
       if (task.status === 'failed') {
         // retry resets failure state
         task.status = 'pending'
@@ -1682,7 +1683,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         task.status = 'failed'
         task.blockReason = clampText(errorMessage(error), 500)
         task.updatedAt = Date.now()
-        pushActivity(task.id, 'start_failed', `启动失败：${clampText(errorMessage(error), 400)}`, 'plugin')
+        pushActivity(task.id, 'start_failed', trw`启动失败：${clampText(errorMessage(error), 400)}`, 'plugin')
         releaseLock(task.id)
         startingTasks.delete(id)
         await store.saveTasks().catch(() => undefined)
@@ -1702,12 +1703,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.submit', async ({ id, result }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       if (task.status === 'pending_review') return { task: sanitize(task) }
       if (task.status === 'done' || task.status === 'cancelled') {
-        throw fail(`任务已${STATUS_LABEL[task.status]}，不能提交验收`)
+        throw fail(trw`任务已${STATUS_LABEL[task.status]}，不能提交验收`)
       }
-      if (task.status === 'pending') throw fail('任务尚未启动，不能提交验收')
+      if (task.status === 'pending') throw fail(trw('任务尚未启动，不能提交验收'))
       const now = Date.now()
       let resultText = result !== undefined ? clampText(String(result), MAX_RESULT) : ''
       if (!resultText.trim()) {
@@ -1725,10 +1726,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       task.blockReason = undefined
       task.blockSource = undefined
       task.updatedAt = now
-      pushActivity(task.id, 'task_submitted', '提交验收', 'user')
+      pushActivity(task.id, 'task_submitted', trw('提交验收'), 'user')
       await store.saveTasks()
       await store.saveActivities()
-      await notify(`任务待验收：${task.title}`, task.result?.slice(0, 200))
+      await notify(trw`任务待验收：${task.title}`, task.result?.slice(0, 200))
       postChange('task.submit')
       await updateStatusBar()
       return { task: sanitize(task) }
@@ -1738,9 +1739,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.accept', async ({ id, comment }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       if (task.status !== 'pending_review') {
-        throw fail('只有待验收的任务可以通过验收')
+        throw fail(trw('只有待验收的任务可以通过验收'))
       }
       const now = Date.now()
       task.status = 'done'
@@ -1751,7 +1752,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       if (comment && comment.trim()) {
         pushComment(task.id, 'user', clampText(comment.trim(), MAX_COMMENT))
       }
-      pushActivity(task.id, 'task_accepted', '验收通过', 'user')
+      pushActivity(task.id, 'task_accepted', trw('验收通过'), 'user')
       releaseLock(task.id)
       await store.saveTasks()
       await store.saveComments()
@@ -1767,21 +1768,21 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.reject', async ({ id, feedback }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
-      if (task.status !== 'pending_review') throw fail('只有待验收的任务可以退回')
+      if (!task) throw fail(trw('任务不存在'))
+      if (task.status !== 'pending_review') throw fail(trw('只有待验收的任务可以退回'))
       const text = clampText(String(feedback ?? '').trim(), MAX_FEEDBACK)
-      if (!text) throw fail('退回反馈不能为空')
+      if (!text) throw fail(trw('退回反馈不能为空'))
       const session = latestSession(task.id)
-      if (!session) throw fail('任务没有关联会话，无法发送反馈；请手动打开会话反馈')
-      const message = `验收未通过，请根据以下反馈修改后重新提交验收：\n${text}`
+      if (!session) throw fail(trw('任务没有关联会话，无法发送反馈；请手动打开会话反馈'))
+      const message = trw`验收未通过，请根据以下反馈修改后重新提交验收：\n${text}`
       await sendFeedback(orca, session, message)
       const now = Date.now()
       task.status = 'in_progress'
       task.updatedAt = now
       task.blockReason = undefined
       task.blockSource = undefined
-      pushComment(task.id, 'user', `验收退回：${text}`, 'user')
-      pushActivity(task.id, 'task_rejected', '验收退回，反馈已发送给执行会话', 'user', { sessionId: session.sessionId })
+      pushComment(task.id, 'user', trw`验收退回：${text}`, 'user')
+      pushActivity(task.id, 'task_rejected', trw('验收退回，反馈已发送给执行会话'), 'user', { sessionId: session.sessionId })
       await store.saveTasks()
       await store.saveComments()
       await store.saveActivities()
@@ -1794,8 +1795,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.cancel', async ({ id, reason }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === id)
-      if (!task) throw fail('任务不存在')
-      if (task.status === 'done') throw fail('已完成的任务不能取消')
+      if (!task) throw fail(trw('任务不存在'))
+      if (task.status === 'done') throw fail(trw('已完成的任务不能取消'))
       if (task.status === 'cancelled') return { task: sanitize(task) }
       const now = Date.now()
       const why = reason ? clampText(String(reason).trim(), 500) : ''
@@ -1803,7 +1804,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       task.updatedAt = now
       task.blockReason = undefined
       task.blockSource = undefined
-      pushActivity(task.id, 'task_cancelled', `任务已取消${why ? `：${why}` : ''}`, 'user')
+      pushActivity(task.id, 'task_cancelled', trw`任务已取消${why ? trw`：${why}` : ''}`, 'user')
       releaseLock(task.id)
       await store.saveTasks()
       await store.saveActivities()
@@ -1818,9 +1819,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.comment', async ({ taskId, text }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === taskId)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       const content = clampText(String(text ?? '').trim(), MAX_COMMENT)
-      if (!content) throw fail('评论内容不能为空')
+      if (!content) throw fail(trw('评论内容不能为空'))
       const comment = pushComment(taskId, 'user', content, 'user')
       task.updatedAt = Date.now()
       await store.saveComments()
@@ -1833,35 +1834,35 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('task.openSession', async ({ taskId, sessionId }) =>
     serial(async () => {
       const task = store.data.tasks.find((t) => t.id === taskId)
-      if (!task) throw fail('任务不存在')
+      if (!task) throw fail(trw('任务不存在'))
       const sessions = store.data.sessions
         .filter((s) => s.taskId === taskId)
         .sort((a, b) => b.createdAt - a.createdAt)
       const session = sessionId
         ? sessions.find((s) => s.sessionId === sessionId || s.id === sessionId)
         : sessions[0]
-      if (!session) throw fail('任务没有关联会话')
+      if (!session) throw fail(trw('任务没有关联会话'))
       if (session.kind === 'bot_chat') {
         const botName = task.assignedBotName ?? ''
-        if (!botName) return { opened: false, message: `会话 ID：${session.sessionId}（请在 Orca 的 Bot 会话中打开）` }
+        if (!botName) return { opened: false, message: trw`会话 ID：${session.sessionId}（请在 Orca 的 Bot 会话中打开）` }
         try {
           await cli.botChatsOpen(session.sessionId, botName, true)
-          return { opened: true, message: `已打开 Bot「${botName}」的任务会话` }
+          return { opened: true, message: trw`已打开 Bot「${botName}」的任务会话` }
         } catch (error) {
-          return { opened: false, message: `打开会话失败：${errorMessage(error)}（会话 ID：${session.sessionId}）` }
+          return { opened: false, message: trw`打开会话失败：${errorMessage(error)}（会话 ID：${session.sessionId}）` }
         }
       }
       if (session.kind === 'workspace_terminal') {
         try {
           await cli.terminalSwitch(session.sessionId)
-          return { opened: true, message: '已切换到 Leader 终端' }
+          return { opened: true, message: trw('已切换到 Leader 终端') }
         } catch (error) {
-          return { opened: false, message: `切换终端失败：${errorMessage(error)}（终端句柄：${session.sessionId}）` }
+          return { opened: false, message: trw`切换终端失败：${errorMessage(error)}（终端句柄：${session.sessionId}）` }
         }
       }
       return {
         opened: false,
-        message: `Orca CLI 暂不支持直接聚焦已有的 workspace chat 会话；请在 Orca 的会话列表/会话历史中打开（会话 ID：${session.sessionId}）。`
+        message: trw`Orca CLI 暂不支持直接聚焦已有的 workspace chat 会话；请在 Orca 的会话列表/会话历史中打开（会话 ID：${session.sessionId}）。`
       }
     })
   )
@@ -1880,9 +1881,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       const now = Date.now()
       if (fields.id) {
         const existing = store.data.teams.find((t) => t.id === fields.id)
-        if (!existing) throw fail('团队不存在')
+        if (!existing) throw fail(trw('团队不存在'))
         if (store.data.teams.some((t) => t.id !== existing.id && t.name.toLowerCase() === fields.name.toLowerCase())) {
-          throw fail(`已存在名为「${fields.name}」的团队`)
+          throw fail(trw`已存在名为「${fields.name}」的团队`)
         }
         existing.name = fields.name
         if (fields.description !== undefined) existing.description = fields.description
@@ -1899,7 +1900,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         return { team: existing }
       }
       if (store.data.teams.some((t) => t.name.toLowerCase() === fields.name.toLowerCase())) {
-        throw fail(`已存在名为「${fields.name}」的团队`)
+        throw fail(trw`已存在名为「${fields.name}」的团队`)
       }
       const team: Team = {
         id: newId('team'),
@@ -1925,13 +1926,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('team.delete', async ({ id }) =>
     serial(async () => {
       const team = store.data.teams.find((t) => t.id === id)
-      if (!team) throw fail('团队不存在')
+      if (!team) throw fail(trw('团队不存在'))
       const active = store.data.tasks.find(
         (t) =>
           t.teamId === id &&
           ['pending', 'in_progress', 'blocked', 'pending_review'].includes(t.status)
       )
-      if (active) throw fail(`团队仍被任务「${active.title}」使用，不能删除`)
+      if (active) throw fail(trw`团队仍被任务「${active.title}」使用，不能删除`)
       store.data.teams = store.data.teams.filter((t) => t.id !== id)
       if (store.data.uiState.teamId === id) {
         store.data.uiState.teamId = null
@@ -1973,13 +1974,17 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     serial(async () => {
       const ui = store.data.uiState
       const next: UiState = { ...ui }
-      if (input.tab === 'tasks' || input.tab === 'teams') next.tab = input.tab
+      if (input.tab === 'tasks' || input.tab === 'teams' || input.tab === 'settings') next.tab = input.tab
       if (input.view === 'board' || input.view === 'list') next.view = input.view
       if ('taskId' in input) next.taskId = input.taskId ? String(input.taskId) : null
       if ('teamId' in input) next.teamId = input.teamId ? String(input.teamId) : null
       if (typeof input.inbox === 'boolean') next.inbox = input.inbox
+      const previousLanguage = getWorkerLanguage()
+      if (typeof input.locale === 'string' && input.locale.trim()) setWorkerLanguage(input.locale)
+      const languageChanged = getWorkerLanguage() !== previousLanguage
       store.data.uiState = next
       await store.saveUiState()
+      if (languageChanged) await updateStatusBar()
       postChange('ui.update')
       return { uiState: { ...next } }
     })
@@ -1996,9 +2001,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.commands.register('taskTeam.openBoard', async () => {
     try {
       await serial(() => openView(orca, { kind: 'board' }))
-      return 'Opened the Task & Team board'
+      return trw('已打开任务与团队看板')
     } catch (error) {
-      return `Task & Team Manager: ${errorMessage(error)}`
+      return trw`任务与团队：${errorMessage(error)}`
     }
   })
 

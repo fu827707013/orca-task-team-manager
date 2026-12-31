@@ -1,28 +1,49 @@
 // Task & Team Manager — shared UI for the right-sidebar HTML panel and the full-width board editor.
 // Plain ES module, no build step, no external libraries. All text is rendered with DOM APIs.
 
+import { tr, getLanguage, setLanguage, normalizeLanguage, languageLabel } from './i18n.js'
+
 const STATUS_LABELS = {
-  pending: '待处理',
-  in_progress: '进行中',
-  blocked: '阻塞中',
-  pending_review: '待验收',
-  done: '已完成',
-  cancelled: '已取消',
-  failed: '失败'
+  get pending() { return tr('待处理') },
+  get in_progress() { return tr('进行中') },
+  get blocked() { return tr('阻塞中') },
+  get pending_review() { return tr('待验收') },
+  get done() { return tr('已完成') },
+  get cancelled() { return tr('已取消') },
+  get failed() { return tr('失败') }
 }
 const STATUS_ORDER = ['pending', 'in_progress', 'blocked', 'pending_review', 'done', 'failed', 'cancelled']
 const BOARD_STATUSES = ['pending', 'in_progress', 'blocked', 'pending_review', 'done']
 const INBOX_STATUSES = ['pending', 'blocked', 'pending_review']
-const PRIORITY_LABELS = { high: '高', medium: '中', low: '低' }
-const EXEC_LABELS = { single_bot: '单 Bot', team: '团队 (Team)' }
-const LOCK_LABELS = { none: '不加锁（只读/无并行写）', write: '写锁（同工作区任务串行）' }
-const SENDER_LABELS = { user: '用户', bot: 'Bot', leader: 'Leader', plugin: '插件' }
-const SESSION_KIND_LABELS = {
-  workspace_chat: '项目对话 (chat)',
-  workspace_terminal: '终端会话',
-  bot_chat: 'Bot 会话'
+const PRIORITY_LABELS = {
+  get high() { return tr('高') },
+  get medium() { return tr('中') },
+  get low() { return tr('低') }
 }
-const SESSION_ROLE_LABELS = { leader: 'Leader', executor: '执行者', member: '成员' }
+const EXEC_LABELS = {
+  get single_bot() { return tr('单 Bot') },
+  get team() { return tr('团队') }
+}
+const LOCK_LABELS = {
+  get none() { return tr('不加锁（只读/无并行写）') },
+  get write() { return tr('写锁（同工作区任务串行）') }
+}
+const SENDER_LABELS = {
+  get user() { return tr('用户') },
+  bot: 'Bot',
+  leader: 'Leader',
+  get plugin() { return tr('插件') }
+}
+const SESSION_KIND_LABELS = {
+  get workspace_chat() { return tr('项目对话（chat）') },
+  get workspace_terminal() { return tr('终端会话') },
+  get bot_chat() { return tr('Bot 会话') }
+}
+const SESSION_ROLE_LABELS = {
+  leader: 'Leader',
+  get executor() { return tr('执行者') },
+  get member() { return tr('成员') }
+}
 const TOAST_TONES = { success: 'green', error: 'red', warn: 'amber', info: 'blue' }
 
 const state = {
@@ -104,13 +125,13 @@ function errorMessage(error) {
     return error.message
   }
   if (typeof error === 'string' && error.trim()) return error
-  return '未知错误'
+  return tr('未知错误')
 }
 
 async function request(name, input, opts = {}) {
   const orca = window.orca
   if (!orca || !orca.plugin || typeof orca.plugin.request !== 'function') {
-    throw new Error('Orca 插件 API 不可用')
+    throw new Error(tr('Orca 插件 API 不可用'))
   }
   const payload = input === undefined ? {} : input
   if (opts.timeoutMs) return orca.plugin.request(name, payload, { timeoutMs: opts.timeoutMs })
@@ -160,7 +181,7 @@ function renderToast() {
       'div',
       { class: `toast tone-${tone}`, role: state.toast.kind === 'error' ? 'alert' : 'status' },
       el('span', { class: 'toast-message' }, state.toast.text),
-      el('button', { type: 'button', class: 'toast-close', 'data-toast-close': '', 'aria-label': '关闭提示', title: '关闭' }, '×')
+      el('button', { type: 'button', class: 'toast-close', 'data-toast-close': '', 'aria-label': tr('关闭提示'), title: tr('关闭') }, '×')
     )
   )
 }
@@ -263,7 +284,7 @@ async function refreshSnapshot() {
     const message = errorMessage(error)
     state.loading = false
     state.loadError = message
-    showToast('error', `加载数据失败：${message}`)
+    showToast('error', tr`加载数据失败：${message}`)
     renderApp()
   }
 }
@@ -291,9 +312,11 @@ function applySnapshot(snap) {
   state.snapshot = snap
   state.loading = false
   state.loadError = null
+  const uiState = snap.uiState || {}
+  syncOrcaLocale()
   normalizeFilters()
   if (state.tabPending === 0) {
-    state.tab = snap.uiState && snap.uiState.tab === 'teams' ? 'teams' : 'tasks'
+    state.tab = uiState.tab === 'teams' || uiState.tab === 'settings' ? uiState.tab : 'tasks'
   }
   if (state.viewPending === 0 && state.uiPending === 0) {
     const ui = snap.uiState || {}
@@ -385,7 +408,7 @@ async function selectTask(id, opts = {}) {
   state.detailLoading = true
   renderApp()
   if (opts.uiSync !== false) {
-    updateUi({ taskId: id, tab: 'tasks' }).catch(error => showToast('error', `保存选中任务失败：${errorMessage(error)}`))
+    updateUi({ taskId: id, tab: 'tasks' }).catch(error => showToast('error', tr`保存选中任务失败：${errorMessage(error)}`))
   }
   await loadDetail(id)
 }
@@ -401,7 +424,7 @@ function closeDrawer() {
   resetDetailUi()
   renderApp()
   if (hadSelection) {
-    if (state.mode === 'board') updateUi({ taskId: null }).catch(error => showToast('error', `保存选中状态失败：${errorMessage(error)}`))
+    if (state.mode === 'board') updateUi({ taskId: null }).catch(error => showToast('error', tr`保存选中状态失败：${errorMessage(error)}`))
     else updateUi({ taskId: null }).catch(() => undefined)
   }
 }
@@ -415,11 +438,11 @@ async function openTaskFromPanel(id) {
   }
   state.inlineDetailOpen = false
   renderApp()
-  updateUi({ taskId: id, tab: 'tasks' }).catch(error => showToast('warn', `保存选中状态失败：${errorMessage(error)}`))
+  updateUi({ taskId: id, tab: 'tasks' }).catch(error => showToast('warn', tr`保存选中状态失败：${errorMessage(error)}`))
   try {
     await request('view.open', { kind: 'task', taskId: id })
   } catch (error) {
-    showToast('error', `无法打开全宽看板：${errorMessage(error)}`)
+    showToast('error', tr`无法打开全宽看板：${errorMessage(error)}`)
     state.inlineDetailOpen = true
     state.detailLoading = true
     state.detailError = null
@@ -503,17 +526,17 @@ function renderHelperBadge() {
   const helper = state.snapshot && state.snapshot.helper ? state.snapshot.helper : null
   const hasHelper = Boolean(helper)
   const available = Boolean(helper && helper.available)
-  let label = 'Helper 检测中…'
+  let label = tr('Helper 检测中…')
   let dotClass = 'pending'
-  let title = 'Helper 状态检测中'
+  let title = tr('Helper 状态检测中')
   if (hasHelper) {
-    label = available ? 'Helper 可用' : 'Helper 不可用'
+    label = available ? tr('Helper 可用') : tr('Helper 不可用')
     dotClass = available ? 'ok' : 'warn'
     title = available
-      ? `Helper 可用${helper.nodePath ? `（Node：${helper.nodePath}）` : ''}${helper.scriptPath ? `\n脚本：${helper.scriptPath}` : ''}`
-      : `Helper 不可用：${helper.issue || '未检测到可用的 Node 运行时'}\n点击重新检查`
+      ? tr`Helper 可用${helper.nodePath ? tr`（Node：${helper.nodePath}）` : ''}${helper.scriptPath ? tr`\n脚本：${helper.scriptPath}` : ''}`
+      : tr`Helper 不可用：${helper.issue || tr('未检测到可用的 Node 运行时')}\n点击重新检查`
   }
-  if (state.helperChecking) label = '检查中…'
+  if (state.helperChecking) label = tr('检查中…')
   return el(
     'button',
     {
@@ -522,7 +545,7 @@ function renderHelperBadge() {
       dataset: { action: 'helper-check' },
       disabled: state.helperChecking,
       title,
-      'aria-label': `Helper 状态：${label}。点击重新检查`,
+      'aria-label': tr`Helper 状态：${label}。点击重新检查`,
       'aria-busy': state.helperChecking ? 'true' : undefined
     },
     el('span', { class: `helper-dot ${dotClass}`, 'aria-hidden': 'true' }),
@@ -532,6 +555,8 @@ function renderHelperBadge() {
 
 function renderHeader() {
   const tasksTab = state.tab === 'tasks'
+  const teamsTab = state.tab === 'teams'
+  const settingsTab = state.tab === 'settings'
   return [
     el(
       'header',
@@ -545,18 +570,18 @@ function renderHeader() {
           { class: 'brand-title' },
           el('span', { class: 'brand-orca' }, 'Orca'),
           el('span', { class: 'brand-sep', 'aria-hidden': 'true' }, '/'),
-          el('b', { class: 'brand-name' }, 'Task & Team Manager')
+          el('b', { class: 'brand-name' }, tr('任务与团队'))
         )
       ),
       el(
         'button',
         { type: 'button', class: 'btn btn-primary', dataset: { action: 'new-task' }, disabled: state.dialogOpening },
-        '＋ 新建任务'
+        tr('＋ 新建任务')
       )
     ),
     el(
       'nav',
-      { class: 'nav', 'aria-label': '主导航' },
+      { class: 'nav', 'aria-label': tr('主导航') },
       el(
         'button',
         {
@@ -565,17 +590,27 @@ function renderHeader() {
           dataset: { action: 'tab', tab: 'tasks' },
           'aria-current': tasksTab ? 'page' : undefined
         },
-        '▦ Tasks'
+        tr('▦ 任务')
       ),
       el(
         'button',
         {
           type: 'button',
-          class: `navbtn${!tasksTab ? ' active' : ''}`,
+          class: `navbtn${teamsTab ? ' active' : ''}`,
           dataset: { action: 'tab', tab: 'teams' },
-          'aria-current': !tasksTab ? 'page' : undefined
+          'aria-current': teamsTab ? 'page' : undefined
         },
-        '♧ Teams'
+        tr('♧ 团队')
+      ),
+      el(
+        'button',
+        {
+          type: 'button',
+          class: `navbtn${settingsTab ? ' active' : ''}`,
+          dataset: { action: 'tab', tab: 'settings' },
+          'aria-current': settingsTab ? 'page' : undefined
+        },
+        tr('⚙ 设置')
       ),
       el(
         'div',
@@ -588,9 +623,9 @@ function renderHeader() {
                 class: 'btn btn-ghost btn-sm nav-action',
                 dataset: { action: 'open-board' },
                 disabled: state.busy.has('open-board'),
-                title: '在编辑器标签页打开全宽看板'
+                title: tr('在编辑器标签页打开全宽看板')
               },
-              state.busy.has('open-board') ? '打开中…' : '打开看板'
+              state.busy.has('open-board') ? tr('打开中…') : tr('打开看板')
             )
           : null,
         el(
@@ -600,19 +635,19 @@ function renderHeader() {
             class: 'btn btn-ghost btn-sm nav-action',
             dataset: { action: 'refresh-all' },
             disabled: state.busy.has('refresh-all'),
-            title: '刷新数据'
+            title: tr('刷新数据')
           },
-          state.busy.has('refresh-all') ? '刷新中…' : '刷新'
+          state.busy.has('refresh-all') ? tr('刷新中…') : tr('刷新')
         ),
         renderHelperBadge(),
-        el('span', { class: 'nav-note muted' }, 'Orca Workspace')
+        el('span', { class: 'nav-note muted' }, tr('Orca 工作区'))
       )
     )
   ]
 }
 
 function setTab(tab) {
-  if (tab !== 'tasks' && tab !== 'teams') return
+  if (tab !== 'tasks' && tab !== 'teams' && tab !== 'settings') return
   if (state.tab === tab) return
   const prev = state.tab
   state.tab = tab
@@ -636,7 +671,7 @@ function setTab(tab) {
       state.tabPending = Math.max(0, state.tabPending - 1)
       if (state.tab === tab) {
         state.tab = prev
-        showToast('error', `切换标签失败：${errorMessage(error)}`)
+        showToast('error', tr`切换标签失败：${errorMessage(error)}`)
         renderApp()
       }
     })
@@ -659,7 +694,7 @@ function setTaskView(view) {
       state.viewPending = Math.max(0, state.viewPending - 1)
       if (state.taskView === view) {
         state.taskView = prev
-        showToast('error', `切换视图失败：${errorMessage(error)}`)
+        showToast('error', tr`切换视图失败：${errorMessage(error)}`)
         renderApp()
       }
     })
@@ -674,23 +709,27 @@ function renderMain() {
   if (state.loadError && !state.snapshot) {
     return el('main', { class: 'app-main' }, renderErrorState())
   }
-  return el('main', { class: 'app-main' }, state.tab === 'teams' ? renderTeamsView() : renderTasksView())
+  return el(
+    'main',
+    { class: 'app-main' },
+    state.tab === 'teams' ? renderTeamsView() : state.tab === 'settings' ? renderSettingsView() : renderTasksView()
+  )
 }
 
 function renderLoadingState() {
-  return el('div', { class: 'loading-state' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), '加载中…')
+  return el('div', { class: 'loading-state' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), tr('加载中…'))
 }
 
 function renderErrorState() {
   return el(
     'div',
     { class: 'empty-state' },
-    el('div', { class: 'empty-state-title' }, '加载失败'),
-    el('div', { class: 'empty-state-text' }, state.loadError || '无法加载数据'),
+    el('div', { class: 'empty-state-title' }, tr('加载失败')),
+    el('div', { class: 'empty-state-text' }, state.loadError || tr('无法加载数据')),
     el(
       'div',
       { class: 'empty-actions' },
-      el('button', { type: 'button', class: 'btn btn-primary', dataset: { action: 'refresh-all' } }, '重试')
+      el('button', { type: 'button', class: 'btn btn-primary', dataset: { action: 'refresh-all' } }, tr('重试'))
     )
   )
 }
@@ -776,8 +815,8 @@ function renderTasksPageHead() {
     el(
       'div',
       { class: 'pagehead-title' },
-      el('h2', null, '任务'),
-      el('p', { class: 'muted' }, '集中管理任务与 Bot 执行进度')
+      el('h2', null, tr('任务')),
+      el('p', { class: 'muted' }, tr('集中管理任务与 Bot 执行进度'))
     ),
     el(
       'div',
@@ -786,8 +825,8 @@ function renderTasksPageHead() {
         id: 'task-search',
         type: 'search',
         class: 'input search-input',
-        placeholder: '搜索标题或描述…',
-        'aria-label': '搜索任务',
+        placeholder: tr('搜索标题或描述…'),
+        'aria-label': tr('搜索任务'),
         value: state.search,
         onInput: onSearchInput
       }),
@@ -796,15 +835,15 @@ function renderTasksPageHead() {
         {
           id: 'filter-project',
           class: 'input',
-          'aria-label': '按项目筛选',
-          title: '按项目筛选',
+          'aria-label': tr('按项目筛选'),
+          title: tr('按项目筛选'),
           value: state.projectFilter,
           onChange: event => {
             state.projectFilter = event.target.value
             renderApp()
           }
         },
-        el('option', { value: '' }, '全部项目'),
+        el('option', { value: '' }, tr('全部项目')),
         projectFilterOptions().map(option => el('option', { value: option.value }, option.label))
       )
     )
@@ -818,9 +857,9 @@ function renderStats() {
   return el(
     'div',
     { class: 'stats' },
-    card('全部任务', counts.total, 'stat-total'),
-    card('执行中', counts.active, 'stat-active'),
-    card('待验收', counts.review, 'stat-review')
+    card(tr('全部任务'), counts.total, 'stat-total'),
+    card(tr('执行中'), counts.active, 'stat-active'),
+    card(tr('待验收'), counts.review, 'stat-review')
   )
 }
 
@@ -846,10 +885,10 @@ function renderFilters() {
     { class: 'filters' },
     el(
       'div',
-      { class: 'tabs', role: 'tablist', 'aria-label': '任务视图' },
-      viewTab('board', '看板'),
-      viewTab('list', '列表'),
-      viewTab('inbox', `收件箱 · ${inboxCount}`)
+      { class: 'tabs', role: 'tablist', 'aria-label': tr('任务视图') },
+      viewTab('board', tr('看板')),
+      viewTab('list', tr('列表')),
+      viewTab('inbox', tr`收件箱 · ${inboxCount}`)
     ),
     el(
       'div',
@@ -859,15 +898,15 @@ function renderFilters() {
         {
           id: 'filter-status',
           class: 'input',
-          'aria-label': '按状态筛选',
-          title: '按状态筛选',
+          'aria-label': tr('按状态筛选'),
+          title: tr('按状态筛选'),
           value: state.statusFilter,
           onChange: event => {
             state.statusFilter = event.target.value
             renderApp()
           }
         },
-        el('option', { value: 'all' }, '全部状态'),
+        el('option', { value: 'all' }, tr('全部状态')),
         STATUS_ORDER.map(status => el('option', { value: status }, STATUS_LABELS[status] || status))
       ),
       el(
@@ -875,17 +914,17 @@ function renderFilters() {
         {
           id: 'filter-team',
           class: 'input',
-          'aria-label': '按团队筛选',
-          title: '按团队筛选',
+          'aria-label': tr('按团队筛选'),
+          title: tr('按团队筛选'),
           value: state.teamFilter,
           onChange: event => {
             state.teamFilter = event.target.value
             renderApp()
           }
         },
-        el('option', { value: '' }, '全部团队'),
+        el('option', { value: '' }, tr('全部团队')),
         teamFilterOptions().map(option => el('option', { value: option.value }, option.label)),
-        el('option', { value: '__single__' }, '单 Bot')
+        el('option', { value: '__single__' }, tr('单 Bot'))
       )
     )
   )
@@ -894,11 +933,76 @@ function renderFilters() {
 function renderTasksView() {
   return el(
     'section',
-    { class: 'view tasks-view', id: 'tasks-view', role: 'tabpanel', 'aria-label': 'Tasks' },
+    { class: 'view tasks-view', id: 'tasks-view', role: 'tabpanel', 'aria-label': tr('任务') },
     renderTasksPageHead(),
     renderStats(),
     renderFilters(),
     el('div', { class: 'task-content', id: 'task-content' }, renderTaskContent())
+  )
+}
+
+// ── Settings ───────────────────────────────────────────────────────────────
+
+function applyDocumentLanguage() {
+  document.documentElement.lang = getLanguage()
+  document.title = state.mode === 'board' ? tr('任务与团队 · 看板') : tr('任务与团队')
+}
+
+function getOrcaLocale() {
+  try {
+    const orca = window.orca
+    return orca && typeof orca.locale === 'string' ? orca.locale : ''
+  } catch {
+    return ''
+  }
+}
+
+let reportedLocale = ''
+
+/** Follow Orca's UI language (window.orca.locale) instead of keeping a plugin-specific setting. */
+function syncOrcaLocale() {
+  const locale = getOrcaLocale()
+  const language = normalizeLanguage(locale)
+  const changed = language !== getLanguage()
+  setLanguage(language)
+  if (changed) applyDocumentLanguage()
+  if (locale && locale !== reportedLocale) {
+    reportedLocale = locale
+    request('ui.update', { locale }).catch(() => undefined)
+  }
+  return changed
+}
+
+function renderSettingsView() {
+  return el(
+    'section',
+    { class: 'view settings-view', id: 'settings-view', role: 'tabpanel', 'aria-label': tr('设置') },
+    el(
+      'div',
+      { class: 'pagehead' },
+      el(
+        'div',
+        { class: 'pagehead-title' },
+        el('h2', null, tr('设置')),
+        el('p', { class: 'muted' }, tr('管理插件偏好设置'))
+      )
+    ),
+    el(
+      'div',
+      { class: 'panel settings-panel' },
+      el(
+        'section',
+        { class: 'settings-section' },
+        el('h3', { class: 'settings-section-title' }, tr('通用')),
+        el(
+          'div',
+          { class: 'field settings-field' },
+          el('span', { class: 'field-label' }, tr('语言')),
+          el('span', { class: 'settings-value' }, languageLabel(getLanguage())),
+          el('span', { class: 'field-hint' }, tr('跟随 Orca 的语言设置；在 Orca 的设置中切换。'))
+        )
+      )
+    )
   )
 }
 
@@ -908,24 +1012,24 @@ function renderTaskContent() {
   if (all.length === 0) {
     return [
       renderEmptyState({
-        title: '还没有任务',
-        text: '点击右上角「＋ 新建任务」创建第一个任务，指派给 Orca Bot 或 Team。',
-        actions: [{ label: '＋ 新建任务', primary: true, dataset: { action: 'new-task' }, disabled: state.dialogOpening }]
+        title: tr('还没有任务'),
+        text: tr('点击右上角「＋ 新建任务」创建第一个任务，指派给 Orca Bot 或团队。'),
+        actions: [{ label: tr('＋ 新建任务'), primary: true, dataset: { action: 'new-task' }, disabled: state.dialogOpening }]
       })
     ]
   }
   const filtered = filteredTasks()
   if (filtered.length === 0) {
     const actions = []
-    if (hasActiveFilters()) actions.push({ label: '清除筛选', dataset: { action: 'clear-filters' } })
+    if (hasActiveFilters()) actions.push({ label: tr('清除筛选'), dataset: { action: 'clear-filters' } })
     if (state.taskView === 'inbox') {
-      actions.push({ label: '查看全部任务', primary: actions.length === 0, dataset: { action: 'task-view', view: 'board' } })
+      actions.push({ label: tr('查看全部任务'), primary: actions.length === 0, dataset: { action: 'task-view', view: 'board' } })
     }
     const inboxEmpty = state.taskView === 'inbox' && !hasActiveFilters()
     return [
       renderEmptyState({
-        title: inboxEmpty ? '收件箱是空的' : '没有匹配的任务',
-        text: inboxEmpty ? '当前没有待处理、阻塞或待验收的任务。' : '试试调整搜索关键词或筛选条件。',
+        title: inboxEmpty ? tr('收件箱是空的') : tr('没有匹配的任务'),
+        text: inboxEmpty ? tr('当前没有待处理、阻塞或待验收的任务。') : tr('试试调整搜索关键词或筛选条件。'),
         actions
       })
     ]
@@ -969,20 +1073,20 @@ function boardStatusesFor(filtered) {
 }
 
 function taskProjectName(task) {
-  return task.projectName || '未指定项目'
+  return task.projectName || tr('未指定项目')
 }
 
 function taskExecutorLabel(task) {
-  if (task.executionType === 'team') return `${task.teamName || teamNameById(task.teamId) || 'Team'} · Leader`
+  if (task.executionType === 'team') return `${task.teamName || teamNameById(task.teamId) || tr('团队')} · Leader`
   return task.assignedBotName || 'Bot'
 }
 
 function taskPriorityTag(task) {
-  return `${PRIORITY_LABELS[task.priority] || task.priority}优先级`
+  return tr`${PRIORITY_LABELS[task.priority] || task.priority}优先级`
 }
 
 function renderBoard(filtered) {
-  const board = el('div', { class: 'board', 'aria-label': '任务看板' })
+  const board = el('div', { class: 'board', 'aria-label': tr('任务看板') })
   for (const status of boardStatusesFor(filtered)) {
     const items = filtered.filter(task => task.status === status)
     const col = el(
@@ -1002,16 +1106,16 @@ function renderTaskList(filtered) {
     el(
       'div',
       { class: 'row row-head muted' },
-      el('b', null, '任务'),
-      el('b', null, '状态'),
-      el('b', null, '优先级'),
-      el('b', null, '执行者'),
-      el('b', null, '所属团队 / 执行方式')
+      el('b', null, tr('任务')),
+      el('b', null, tr('状态')),
+      el('b', null, tr('优先级')),
+      el('b', null, tr('执行者')),
+      el('b', null, tr('所属团队 / 执行方式'))
     )
   )
   for (const task of filtered) {
     const selected = state.selectedTaskId === task.id
-    const teamCell = task.executionType === 'team' ? task.teamName || teamNameById(task.teamId) || 'Team' : '单 Bot'
+    const teamCell = task.executionType === 'team' ? task.teamName || teamNameById(task.teamId) || tr('团队') : tr('单 Bot')
     panel.append(
       el(
         'button',
@@ -1020,7 +1124,7 @@ function renderTaskList(filtered) {
           class: `row row-btn${selected ? ' selected' : ''}`,
           dataset: { action: 'task-card', taskId: task.id },
           title: task.title,
-          'aria-label': `打开任务：${task.title}`
+          'aria-label': tr`打开任务：${task.title}`
         },
         el('div', { class: 'row-main' }, el('b', null, task.title), el('div', { class: 'muted small' }, taskProjectName(task))),
         el('div', { class: 'row-cell' }, STATUS_LABELS[task.status] || task.status),
@@ -1042,7 +1146,7 @@ function renderTaskCard(task) {
       class: `task${selected ? ' selected' : ''}`,
       dataset: { action: 'task-card', taskId: task.id },
       title: task.title,
-      'aria-label': `打开任务：${task.title}`
+      'aria-label': tr`打开任务：${task.title}`
     },
     el('b', { class: 'task-title' }, task.title),
     el(
@@ -1050,7 +1154,7 @@ function renderTaskCard(task) {
       { class: 'task-tags' },
       el('span', { class: 'tag' }, STATUS_LABELS[task.status] || task.status),
       el('span', { class: 'tag' }, taskPriorityTag(task)),
-      task.parentTaskId ? el('span', { class: 'tag' }, '子任务') : null
+      task.parentTaskId ? el('span', { class: 'tag' }, tr('子任务')) : null
     ),
     el('div', { class: 'task-project muted' }, taskProjectName(task)),
     el('div', { class: 'task-executor muted' }, taskExecutorLabel(task))
@@ -1061,7 +1165,7 @@ function renderTaskCard(task) {
 
 function renderTeamMembersInline(members) {
   const list = Array.isArray(members) ? members : []
-  if (list.length === 0) return el('span', { class: 'muted small' }, '暂无成员')
+  if (list.length === 0) return el('span', { class: 'muted small' }, tr('暂无成员'))
   const max = 6
   const shown = list.slice(0, max)
   const rest = list.length - shown.length
@@ -1075,7 +1179,7 @@ function renderTeamMembersInline(members) {
 
 function teamProjectLabel(team) {
   const id = team.defaultProjectId
-  if (!id) return '未指定'
+  if (!id) return tr('未指定')
   const row = (state.refs.projects || []).find(p => p.id === id)
   return row ? row.name || id : id
 }
@@ -1085,24 +1189,43 @@ function teamLeaderLabel(team) {
 }
 
 function teamSurfaceLabel(team) {
-  return team.leaderSurface === 'terminal' ? 'terminal 终端' : 'chat 优先'
+  return team.leaderSurface === 'terminal' ? tr('终端（terminal）') : tr('会话优先（chat）')
 }
 
 function renderTeamCard(team, selected) {
   const description = typeof team.description === 'string' ? team.description.trim() : ''
   return el(
-    'button',
+    'div',
     {
-      type: 'button',
       class: `panel teamcard${selected ? ' selected' : ''}`,
       dataset: { action: 'team-card', teamId: team.id },
+      role: 'button',
+      tabindex: '0',
       'aria-pressed': selected ? 'true' : 'false',
-      title: '查看团队详情'
+      title: tr('查看团队详情'),
+      onKeydown: event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.currentTarget.click()
+        }
+      }
     },
+    el(
+      'button',
+      {
+        type: 'button',
+        class: 'btn btn-secondary btn-sm teamcard-edit',
+        dataset: { action: 'edit-team', teamId: team.id },
+        title: tr('编辑团队'),
+        'aria-label': tr`编辑：${team.name}`
+      },
+      tr('编辑')
+    ),
     el('b', { class: 'teamcard-name' }, team.name),
     description ? el('p', { class: 'muted teamcard-desc' }, description) : null,
     renderTeamMembersInline(team.members),
-    el('p', { class: 'muted teamcard-leader' }, `Leader：${teamLeaderLabel(team)}`)
+    el('p', { class: 'muted teamcard-leader' }, tr`Leader：${teamLeaderLabel(team)}`)
   )
 }
 
@@ -1111,7 +1234,7 @@ function selectTeam(id) {
   if (!team || state.selectedTeamId === id) return
   state.selectedTeamId = id
   renderApp()
-  updateUi({ tab: 'teams', teamId: id }).catch(error => showToast('warn', `保存选中团队失败：${errorMessage(error)}`))
+  updateUi({ tab: 'teams', teamId: id }).catch(error => showToast('warn', tr`保存选中团队失败：${errorMessage(error)}`))
 }
 
 function renderTeamDetail(team) {
@@ -1124,9 +1247,9 @@ function renderTeamDetail(team) {
     return el(
       'div',
       { class: 'teamdetail-member' },
-      el('span', { class: 'tag', title: member.roleNote || member.botName }, member.botName || member.botId || '未知 Bot'),
+      el('span', { class: 'tag', title: member.roleNote || member.botName }, member.botName || member.botId || tr('未知 Bot')),
       specialty
-        ? el('span', { class: 'muted small teamdetail-specialty', title: `来自 Bot 的 SOUL 简介：${specialty}` }, specialty)
+        ? el('span', { class: 'muted small teamdetail-specialty', title: tr`来自 Bot 的 SOUL 简介：${specialty}` }, specialty)
         : null
     )
   })
@@ -1136,35 +1259,34 @@ function renderTeamDetail(team) {
     el(
       'div',
       { class: 'teamdetail-head' },
-      el('h3', null, team.name),
-      el('button', { type: 'button', class: 'btn', dataset: { action: 'edit-team', teamId: team.id } }, '编辑团队')
+      el('h3', null, team.name)
     ),
-    el('div', { class: 'label' }, 'Leader Agent'),
+    el('div', { class: 'label' }, tr('Leader Agent（领队）')),
     el('p', { class: 'teamdetail-leader' }, el('b', null, team.leaderAgent || '—')),
     el(
       'p',
       { class: 'muted small' },
-      `模型：${team.leaderModel || '默认'} · 推理强度：${team.leaderEffort || '默认'} · 会话方式：${teamSurfaceLabel(team)}`
+      tr`模型：${team.leaderModel || tr('默认')} · 推理强度：${team.leaderEffort || tr('默认')} · 会话方式：${teamSurfaceLabel(team)}`
     ),
-    el('div', { class: 'label' }, '成员 Bots'),
-    memberNodes.length ? el('div', { class: 'teamdetail-members' }, memberNodes) : el('p', { class: 'muted' }, '暂无成员'),
-    el('div', { class: 'label' }, '默认项目'),
+    el('div', { class: 'label' }, tr('成员 Bot')),
+    memberNodes.length ? el('div', { class: 'teamdetail-members' }, memberNodes) : el('p', { class: 'muted' }, tr('暂无成员')),
+    el('div', { class: 'label' }, tr('默认项目')),
     el('p', null, teamProjectLabel(team)),
     el(
       'div',
       { class: 'flow-note' },
-      el('div', { class: 'label' }, '协作流程'),
+      el('div', { class: 'label' }, tr('协作流程')),
       el(
         'p',
         null,
-        '内置 Leader 协作流程：分析任务、按需拆分子任务、通过 Orca 原生 Bot 请求协调成员，收集结果并通过 helper 提交验收。'
+        tr('内置 Leader 协作流程：分析任务、按需拆分子任务、通过 Orca 原生 Bot 请求协调成员，收集结果并通过 helper 提交验收。')
       )
     ),
     legacyInstructions
       ? el(
           'div',
           { class: 'teamdetail-legacy' },
-          el('div', { class: 'label' }, '旧协作指令（保留）'),
+          el('div', { class: 'label' }, tr('旧协作指令（保留）')),
           el('p', { class: 'muted small pre-wrap' }, legacyInstructions)
         )
       : null
@@ -1176,15 +1298,15 @@ function renderTeamsView() {
   const selectedTeam = (state.selectedTeamId && teamById(state.selectedTeamId)) || list[0] || null
   return el(
     'section',
-    { class: 'view teams-view', id: 'teams-view', role: 'tabpanel', 'aria-label': 'Teams' },
+    { class: 'view teams-view', id: 'teams-view', role: 'tabpanel', 'aria-label': tr('团队') },
     el(
       'div',
       { class: 'pagehead' },
       el(
         'div',
         { class: 'pagehead-title' },
-        el('h2', null, '团队'),
-        el('p', { class: 'muted' }, '管理 Orca Bots 的团队组合')
+        el('h2', null, tr('团队|page')),
+        el('p', { class: 'muted' }, tr('管理 Orca Bot 的团队组合'))
       ),
       el(
         'div',
@@ -1192,15 +1314,15 @@ function renderTeamsView() {
         el(
           'button',
           { type: 'button', class: 'btn btn-primary', dataset: { action: 'new-team' }, disabled: state.dialogOpening },
-          '＋ 创建团队'
+          tr('＋ 创建团队')
         )
       )
     ),
     list.length === 0
       ? renderEmptyState({
-          title: '还没有团队',
-          text: '创建一个 Team，指定 Leader Agent 和成员 Bot，即可在任务中一键指派协作。',
-          actions: [{ label: '＋ 创建团队', primary: true, dataset: { action: 'new-team' }, disabled: state.dialogOpening }]
+          title: tr('还没有团队'),
+          text: tr('创建一个团队，指定 Leader Agent（领队）和成员 Bot，即可在任务中一键指派协作。'),
+          actions: [{ label: tr('＋ 创建团队'), primary: true, dataset: { action: 'new-team' }, disabled: state.dialogOpening }]
         })
       : el(
           'div',
@@ -1233,36 +1355,36 @@ function renderDrawer() {
   if (detail) {
     body.push(...renderDetailContent(detail))
   } else if (state.detailLoading) {
-    body.push(el('div', { class: 'drawer-loading' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), '加载任务详情…'))
+    body.push(el('div', { class: 'drawer-loading' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), tr('加载任务详情…')))
   } else if (!task) {
-    body.push(el('div', { class: 'drawer-loading' }, '任务不存在或已删除'))
+    body.push(el('div', { class: 'drawer-loading' }, tr('任务不存在或已删除')))
   } else if (!state.detailError) {
-    body.push(el('div', { class: 'drawer-loading' }, '正在加载任务详情…'))
+    body.push(el('div', { class: 'drawer-loading' }, tr('正在加载任务详情…')))
   }
   const executionTag = task
     ? task.executionType === 'team'
-      ? task.teamName || teamNameById(task.teamId) || 'Team'
-      : '单 Bot'
+      ? task.teamName || teamNameById(task.teamId) || tr('团队')
+      : tr('单 Bot')
     : null
   return [
     el('div', { class: 'drawerbg', dataset: { action: 'close-drawer' }, 'aria-hidden': 'true' }),
     el(
       'aside',
-      { class: 'drawer', id: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '任务详情' },
+      { class: 'drawer', id: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('任务详情') },
       el(
         'div',
         { class: 'drawer-head' },
         el(
           'div',
           { class: 'drawer-top' },
-          el('span', { class: 'muted small' }, `任务详情 / ${shortId(task ? task.id : selectedId)}`),
+          el('span', { class: 'muted small' }, tr`任务详情 / ${shortId(task ? task.id : selectedId)}`),
           el(
             'button',
-            { type: 'button', class: 'btn drawer-close', dataset: { action: 'close-drawer' }, title: '关闭', 'aria-label': '关闭任务详情' },
+            { type: 'button', class: 'btn drawer-close', dataset: { action: 'close-drawer' }, title: tr('关闭'), 'aria-label': tr('关闭任务详情') },
             '✕'
           )
         ),
-        el('h2', { class: 'drawer-title' }, task ? task.title : '任务详情'),
+        el('h2', { class: 'drawer-title' }, task ? task.title : tr('任务详情')),
         task
           ? el(
               'div',
@@ -1286,9 +1408,9 @@ function renderDetailContent(detail) {
   const task = detail.task
   const parts = [renderDetailActions(detail), renderExecutionSection(task)]
   if (task.blockReason) parts.push(renderBlockSection(task))
-  parts.push(renderTextSection('描述', task.description, '（无描述）'))
-  if (task.acceptanceCriteria && task.acceptanceCriteria.trim()) parts.push(renderTextSection('验收标准', task.acceptanceCriteria, '（无验收标准）'))
-  if (task.result && task.result.trim()) parts.push(renderTextSection('验收结果', task.result, '（无验收结果）'))
+  parts.push(renderTextSection(tr('描述'), task.description, tr('（无描述）')))
+  if (task.acceptanceCriteria && task.acceptanceCriteria.trim()) parts.push(renderTextSection(tr('验收标准'), task.acceptanceCriteria, tr('（无验收标准）')))
+  if (task.result && task.result.trim()) parts.push(renderTextSection(tr('验收结果'), task.result, tr('（无验收结果）')))
   parts.push(renderSessionsSection(detail))
   if (detail.parent || (detail.subtasks && detail.subtasks.length > 0)) parts.push(renderRelationsSection(detail))
   parts.push(renderCommentsSection(detail))
@@ -1320,31 +1442,31 @@ function renderDetailActions(detail) {
   const buttons = []
   const hasSubtasks = Array.isArray(detail.subtasks) && detail.subtasks.length > 0
   if (task.status === 'pending' || task.status === 'failed') {
-    buttons.push(makeBtn('启动任务', 'start-task', { variant: 'primary', busyKey: 'start', busyLabel: '启动中…' }))
-    buttons.push(makeBtn('编辑', 'edit-task'))
+    buttons.push(makeBtn(tr('启动任务'), 'start-task', { variant: 'primary', busyKey: 'start', busyLabel: tr('启动中…') }))
+    buttons.push(makeBtn(tr('编辑'), 'edit-task'))
     buttons.push(
-      makeBtn('删除', 'delete-task', {
+      makeBtn(tr('删除'), 'delete-task', {
         variant: 'danger',
         busyKey: 'delete',
-        busyLabel: '删除中…',
+        busyLabel: tr('删除中…'),
         disabled: hasSubtasks,
-        title: hasSubtasks ? '该任务还有子任务，请先处理子任务' : '删除任务'
+        title: hasSubtasks ? tr('该任务还有子任务，请先处理子任务') : tr('删除任务')
       })
     )
   } else if (task.status === 'in_progress' || task.status === 'blocked') {
-    buttons.push(makeBtn('提交验收', 'submit-task', { variant: 'primary', busyKey: 'submit', busyLabel: '提交中…' }))
-    buttons.push(makeBtn('编辑', 'edit-task'))
-    buttons.push(makeBtn('取消任务', 'cancel-task', { busyKey: 'cancel', busyLabel: '取消中…' }))
-    buttons.push(makeBtn('删除', 'delete-task', { variant: 'danger', disabled: true, title: '进行中或待验收的任务不能删除；请先取消或完成验收' }))
+    buttons.push(makeBtn(tr('提交验收'), 'submit-task', { variant: 'primary', busyKey: 'submit', busyLabel: tr('提交中…') }))
+    buttons.push(makeBtn(tr('编辑'), 'edit-task'))
+    buttons.push(makeBtn(tr('取消任务'), 'cancel-task', { busyKey: 'cancel', busyLabel: tr('取消中…') }))
+    buttons.push(makeBtn(tr('删除'), 'delete-task', { variant: 'danger', disabled: true, title: tr('进行中或待验收的任务不能删除；请先取消或完成验收') }))
   } else if (task.status === 'pending_review') {
-    buttons.push(makeBtn('验收通过', 'accept-task', { variant: 'primary', busyKey: 'accept', busyLabel: '处理中…' }))
-    buttons.push(makeBtn('退回并反馈', 'toggle-reject', { disabled: busyKey('reject') }))
-    buttons.push(makeBtn('编辑', 'edit-task'))
+    buttons.push(makeBtn(tr('验收通过'), 'accept-task', { variant: 'primary', busyKey: 'accept', busyLabel: tr('处理中…') }))
+    buttons.push(makeBtn(tr('退回并反馈'), 'toggle-reject', { disabled: busyKey('reject') }))
+    buttons.push(makeBtn(tr('编辑'), 'edit-task'))
   } else {
-    buttons.push(makeBtn('编辑', 'edit-task'))
+    buttons.push(makeBtn(tr('编辑'), 'edit-task'))
   }
   buttons.push(el('span', { class: 'spacer' }))
-  buttons.push(makeBtn('刷新', 'refresh-detail', { variant: 'ghost', busyKey: 'refresh', busyLabel: '刷新中…', title: '刷新任务详情' }))
+  buttons.push(makeBtn(tr('刷新'), 'refresh-detail', { variant: 'ghost', busyKey: 'refresh', busyLabel: tr('刷新中…'), title: tr('刷新任务详情') }))
 
   const children = [el('div', { class: 'detail-actions' }, buttons)]
   if (task.status === 'in_progress' || task.status === 'blocked') {
@@ -1352,12 +1474,12 @@ function renderDetailActions(detail) {
       el(
         'label',
         { class: 'field' },
-        el('span', { class: 'field-label' }, '验收结果（可选）'),
+        el('span', { class: 'field-label' }, tr('验收结果（可选）')),
         el('textarea', {
           id: 'detail-result',
           class: 'input',
           rows: '3',
-          placeholder: '留空时会尝试从执行会话读取结果',
+          placeholder: tr('留空时会尝试从执行会话读取结果'),
           value: d.result,
           onInput: event => {
             state.detailUi.result = event.target.value
@@ -1375,12 +1497,12 @@ function renderDetailActions(detail) {
         el(
           'label',
           { class: 'field' },
-          el('span', { class: 'field-label' }, '退回反馈 ', el('span', { class: 'req' }, '*')),
+          el('span', { class: 'field-label' }, tr('退回反馈 '), el('span', { class: 'req' }, '*')),
           el('textarea', {
             id: 'detail-feedback',
             class: 'input',
             rows: '3',
-            placeholder: '说明未通过的原因和需要修改的内容（必填）',
+            placeholder: tr('说明未通过的原因和需要修改的内容（必填）'),
             value: d.feedback,
             onInput: event => {
               state.detailUi.feedback = event.target.value
@@ -1392,7 +1514,7 @@ function renderDetailActions(detail) {
         el(
           'div',
           { class: 'feedback-actions' },
-          el('button', { type: 'button', class: 'btn btn-secondary', dataset: { action: 'cancel-reject' } }, '取消'),
+          el('button', { type: 'button', class: 'btn btn-secondary', dataset: { action: 'cancel-reject' } }, tr('取消')),
           el(
             'button',
             {
@@ -1402,7 +1524,7 @@ function renderDetailActions(detail) {
               dataset: { action: 'confirm-reject' },
               disabled: !d.feedback.trim() || rejectBusy
             },
-            rejectBusy ? '退回中…' : '确认退回'
+            rejectBusy ? tr('退回中…') : tr('确认退回')
           )
         )
       )
@@ -1426,23 +1548,23 @@ function renderExecutionSection(task) {
       ? el('span', null, task.workspaceName, ' ', el('span', { class: 'mono muted' }, task.workspacePath))
       : task.workspaceName || task.workspacePath || '—'
   const blocks = [
-    infoBlock('执行方式', EXEC_LABELS[task.executionType] || task.executionType),
+    infoBlock(tr('执行方式'), EXEC_LABELS[task.executionType] || task.executionType),
     task.executionType === 'team'
-      ? infoBlock('Team', task.teamName || teamNameById(task.teamId) || '—')
-      : infoBlock('执行 Bot', task.assignedBotName || '—'),
-    infoBlock('项目', task.projectName || '未指定项目'),
-    infoBlock('工作区', workspaceValue),
-    infoBlock('锁模式', LOCK_LABELS[task.lockMode] || task.lockMode),
-    infoBlock('创建时间', fullTime(task.createdAt)),
-    infoBlock('更新时间', fullTime(task.updatedAt))
+      ? infoBlock(tr('团队'), task.teamName || teamNameById(task.teamId) || '—')
+      : infoBlock(tr('执行 Bot'), task.assignedBotName || '—'),
+    infoBlock(tr('项目'), task.projectName || tr('未指定项目')),
+    infoBlock(tr('工作区'), workspaceValue),
+    infoBlock(tr('锁模式'), LOCK_LABELS[task.lockMode] || task.lockMode),
+    infoBlock(tr('创建时间'), fullTime(task.createdAt)),
+    infoBlock(tr('更新时间'), fullTime(task.updatedAt))
   ]
-  if (task.startedAt) blocks.push(infoBlock('开始时间', fullTime(task.startedAt)))
-  if (task.submittedAt) blocks.push(infoBlock('提交时间', fullTime(task.submittedAt)))
-  if (task.completedAt) blocks.push(infoBlock('完成时间', fullTime(task.completedAt)))
+  if (task.startedAt) blocks.push(infoBlock(tr('开始时间'), fullTime(task.startedAt)))
+  if (task.submittedAt) blocks.push(infoBlock(tr('提交时间'), fullTime(task.submittedAt)))
+  if (task.completedAt) blocks.push(infoBlock(tr('完成时间'), fullTime(task.completedAt)))
   return el(
     'section',
     { class: 'panel detail-card' },
-    el('div', { class: 'label' }, '执行信息'),
+    el('div', { class: 'label' }, tr('执行信息')),
     el(
       'div',
       { class: 'detail-grid' },
@@ -1452,11 +1574,11 @@ function renderExecutionSection(task) {
 }
 
 function renderBlockSection(task) {
-  const source = task.blockSource === 'helper' ? 'Helper 写入' : task.blockSource === 'session' ? '会话状态' : '系统'
+  const source = task.blockSource === 'helper' ? tr('Helper 写入') : task.blockSource === 'session' ? tr('会话状态') : tr('系统')
   return el(
     'div',
     { class: 'callout tone-amber' },
-    el('div', { class: 'callout-title' }, `阻塞原因（来源：${source}）`),
+    el('div', { class: 'callout-title' }, tr`阻塞原因（来源：${source}）`),
     el('div', { class: 'pre-wrap' }, task.blockReason || '')
   )
 }
@@ -1477,7 +1599,7 @@ function renderSessionsSection(detail) {
   const children = []
   if (d.sessionNotice) children.push(el('div', { class: 'inline-notice tone-blue' }, el('span', null, d.sessionNotice)))
   if (!detail.sessions || detail.sessions.length === 0) {
-    children.push(el('div', { class: 'muted small' }, '暂无会话（任务启动后会出现）'))
+    children.push(el('div', { class: 'muted small' }, tr('暂无会话（任务启动后会出现）')))
   } else {
     children.push(
       el(
@@ -1502,25 +1624,25 @@ function renderSessionsSection(detail) {
                   class: 'btn btn-sm',
                   dataset: { action: 'open-session', sessionId: session.sessionId, sessionRowId: session.id },
                   disabled: busy,
-                  title: '在 Orca 中打开该会话'
+                  title: tr('在 Orca 中打开该会话')
                 },
-                busy ? '打开中…' : '打开会话'
+                busy ? tr('打开中…') : tr('打开会话')
               )
             ),
             el(
               'div',
               { class: 'session-sub' },
               el('span', { class: 'mono', title: session.sessionId }, `ID ${shortId(session.sessionId)}`),
-              session.state ? el('span', null, `状态：${session.state}`) : null,
-              session.launchOutcome ? el('span', null, `启动：${session.launchOutcome}`) : null,
-              el('span', { title: fullTime(session.createdAt) }, `创建于 ${formatShortTime(session.createdAt)}`)
+              session.state ? el('span', null, tr`状态：${session.state}`) : null,
+              session.launchOutcome ? el('span', null, tr`启动：${session.launchOutcome}`) : null,
+              el('span', { title: fullTime(session.createdAt) }, tr`创建于 ${formatShortTime(session.createdAt)}`)
             )
           )
         })
       )
     )
   }
-  return detailCard('执行会话', children)
+  return detailCard(tr('执行会话'), children)
 }
 
 function renderRelationsSection(detail) {
@@ -1531,10 +1653,10 @@ function renderRelationsSection(detail) {
       el(
         'div',
         { class: 'relation-row' },
-        el('span', { class: 'relation-label muted' }, '父任务'),
+        el('span', { class: 'relation-label muted' }, tr('父任务')),
         el(
           'button',
-          { type: 'button', class: 'link-btn', dataset: { action: 'select-task', taskId: parent.id }, title: '查看父任务' },
+          { type: 'button', class: 'link-btn', dataset: { action: 'select-task', taskId: parent.id }, title: tr('查看父任务') },
           el('span', { class: 'link-text' }, parent.title),
           el('span', { class: 'tag' }, STATUS_LABELS[parent.status] || parent.status)
         )
@@ -1542,7 +1664,7 @@ function renderRelationsSection(detail) {
     )
   }
   if (detail.subtasks && detail.subtasks.length > 0) {
-    children.push(el('div', { class: 'label' }, `子任务 · ${detail.subtasks.length} 项`))
+    children.push(el('div', { class: 'label' }, tr`子任务 · ${detail.subtasks.length} 项`))
     children.push(
       el(
         'div',
@@ -1550,7 +1672,7 @@ function renderRelationsSection(detail) {
         detail.subtasks.map(subtask =>
           el(
             'button',
-            { type: 'button', class: 'subtask-item', dataset: { action: 'select-task', taskId: subtask.id }, title: '查看子任务' },
+            { type: 'button', class: 'subtask-item', dataset: { action: 'select-task', taskId: subtask.id }, title: tr('查看子任务') },
             el('span', { class: 'subtask-title' }, subtask.title),
             el('span', { class: 'tag' }, STATUS_LABELS[subtask.status] || subtask.status)
           )
@@ -1558,7 +1680,7 @@ function renderRelationsSection(detail) {
       )
     )
   }
-  return detailCard('关联任务', children)
+  return detailCard(tr('关联任务'), children)
 }
 
 function renderCommentsSection(detail) {
@@ -1567,7 +1689,7 @@ function renderCommentsSection(detail) {
   const busy = state.busy.has(`comment:${task.id}`)
   const children = []
   if (!detail.comments || detail.comments.length === 0) {
-    children.push(el('div', { class: 'muted small' }, '暂无评论'))
+    children.push(el('div', { class: 'muted small' }, tr('暂无评论')))
   } else {
     children.push(
       el(
@@ -1599,7 +1721,7 @@ function renderCommentsSection(detail) {
         id: 'detail-comment',
         class: 'input',
         rows: '3',
-        placeholder: '添加评论…',
+        placeholder: tr('添加评论…'),
         value: d.comment,
         onInput: event => {
           state.detailUi.comment = event.target.value
@@ -1619,25 +1741,25 @@ function renderCommentsSection(detail) {
             dataset: { action: 'comment-submit' },
             disabled: !d.comment.trim() || busy
           },
-          busy ? '发送中…' : '发布评论'
+          busy ? tr('发送中…') : tr('发布评论')
         )
       )
     )
   )
-  return detailCard('评论与 Bot 交接', children)
+  return detailCard(tr('评论与 Bot 交接'), children)
 }
 
 function activityAvatar(activity) {
   const actor = activity.actor ? SENDER_LABELS[activity.actor] || activity.actor : ''
-  const source = String(actor || activity.summary || '动').trim()
-  return source.charAt(0).toUpperCase() || '动'
+  const source = String(actor || activity.summary || tr('动')).trim()
+  return source.charAt(0).toUpperCase() || tr('动')
 }
 
 function renderActivitiesSection(detail) {
   const activities = detail.activities || []
   const children = []
   if (activities.length === 0) {
-    children.push(el('div', { class: 'muted small' }, '暂无活动记录'))
+    children.push(el('div', { class: 'muted small' }, tr('暂无活动记录')))
   } else {
     children.push(
       el(
@@ -1665,7 +1787,7 @@ function renderActivitiesSection(detail) {
       )
     )
   }
-  return detailCard('协作动态', children)
+  return detailCard(tr('协作动态'), children)
 }
 
 // ── Modal helpers ──────────────────────────────────────────────────────────
@@ -1701,12 +1823,12 @@ function askUser(opts) {
     const confirmBtn = el(
       'button',
       { type: 'button', class: `btn ${opts && opts.danger ? 'btn-danger' : 'btn-primary'}`, id: 'confirm-layer-ok' },
-      (opts && opts.confirmLabel) || '确定'
+      (opts && opts.confirmLabel) || tr('确定')
     )
     const cancelBtn = el(
       'button',
       { type: 'button', class: 'btn btn-secondary', id: 'confirm-layer-cancel' },
-      (opts && opts.cancelLabel) || '取消'
+      (opts && opts.cancelLabel) || tr('取消')
     )
     let inputEl = null
     if (inputConfig) {
@@ -1729,8 +1851,8 @@ function askUser(opts) {
       { class: 'confirm-layer', id: 'confirm-layer' },
       el(
         'div',
-        { class: 'confirm-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': (opts && opts.title) || '请确认' },
-        el('div', { class: 'confirm-head' }, el('h3', { class: 'confirm-title' }, (opts && opts.title) || '请确认')),
+        { class: 'confirm-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': (opts && opts.title) || tr('请确认') },
+        el('div', { class: 'confirm-head' }, el('h3', { class: 'confirm-title' }, (opts && opts.title) || tr('请确认'))),
         (opts && opts.message) || inputConfig
           ? el(
               'div',
@@ -1799,14 +1921,14 @@ async function openTaskDialog(taskId = null) {
   try {
     const results = await Promise.allSettled([loadWorkspaces(), loadBots()])
     const failed = results.find(result => result.status === 'rejected')
-    if (failed) refWarning = `加载项目/Bot 选项失败：${errorMessage(failed.reason)}`
+    if (failed) refWarning = tr`加载项目/Bot 选项失败：${errorMessage(failed.reason)}`
   } finally {
     state.dialogOpening = false
     renderApp()
   }
   const existing = taskId ? taskById(taskId) || (state.detail && state.detail.task.id === taskId ? state.detail.task : null) : null
   if (taskId && !existing) {
-    showToast('error', '任务不存在')
+    showToast('error', tr('任务不存在'))
     return
   }
   buildTaskDialog(existing, refWarning)
@@ -1838,18 +1960,18 @@ function buildTaskDialog(existing, refWarning) {
 
   const projectRows = projects.map(p => ({ value: p.id, label: p.name || p.id }))
   if (existing && existing.projectId && !projectRows.some(o => o.value === existing.projectId)) {
-    projectRows.push({ value: existing.projectId, label: `${existing.projectName || existing.projectId}（当前）` })
+    projectRows.push({ value: existing.projectId, label: tr`${existing.projectName || existing.projectId}（当前）` })
   }
   const workspaceRows = workspaces.map(w => ({ value: w.id, label: `${w.name} — ${w.path}` }))
   if (existing && existing.workspaceId && !workspaceRows.some(o => o.value === existing.workspaceId)) {
     workspaceRows.push({
       value: existing.workspaceId,
-      label: `${existing.workspaceName || '当前工作区'}${existing.workspacePath ? ` — ${existing.workspacePath}` : ''}（当前）`
+      label: tr`${existing.workspaceName || tr('当前工作区')}${existing.workspacePath ? ` — ${existing.workspacePath}` : ''}（当前）`
     })
   }
   const teamRows = allTeams.map(t => ({ value: t.id, label: t.name }))
   if (existing && existing.teamId && !teamRows.some(o => o.value === existing.teamId)) {
-    teamRows.push({ value: existing.teamId, label: `${existing.teamName || existing.teamId}（当前）` })
+    teamRows.push({ value: existing.teamId, label: tr`${existing.teamName || existing.teamId}（当前）` })
   }
   const botNameMap = new Map(bots.map(b => [b.id, b.name]))
   const botRows = bots.map(b => ({ value: b.id, label: botOptionLabel(b) }))
@@ -1861,18 +1983,18 @@ function buildTaskDialog(existing, refWarning) {
   if (existing && (existing.assignedBotId || existing.assignedBotName) && !botRows.some(o => o.value === initialBotId)) {
     const fallbackValue = initialBotId || `__current__:${existing.assignedBotName || ''}`
     initialBotId = fallbackValue
-    botRows.push({ value: fallbackValue, label: `${existing.assignedBotName || existing.assignedBotId}（当前）` })
+    botRows.push({ value: fallbackValue, label: tr`${existing.assignedBotName || existing.assignedBotId}（当前）` })
     botNameMap.set(fallbackValue, existing.assignedBotName || existing.assignedBotId || '')
   }
   const excluded = existing ? descendantIdsOf(existing.id) : new Set()
   const parentRows = tasksList()
     .filter(task => !excluded.has(task.id))
-    .map(task => ({ value: task.id, label: `${task.title}（${STATUS_LABELS[task.status] || task.status}）` }))
+    .map(task => ({ value: task.id, label: tr`${task.title}（${STATUS_LABELS[task.status] || task.status}）` }))
   if (existing && existing.parentTaskId && !parentRows.some(o => o.value === existing.parentTaskId)) {
     const parent = taskById(existing.parentTaskId)
     parentRows.push({
       value: existing.parentTaskId,
-      label: parent ? `${parent.title}（${STATUS_LABELS[parent.status] || parent.status}）` : existing.parentTaskId
+      label: parent ? tr`${parent.title}（${STATUS_LABELS[parent.status] || parent.status}）` : existing.parentTaskId
     })
   }
 
@@ -1896,7 +2018,7 @@ function buildTaskDialog(existing, refWarning) {
     type: 'text',
     class: 'input',
     maxlength: '200',
-    placeholder: '简短描述要完成的事情',
+    placeholder: tr('简短描述要完成的事情'),
     value: existing ? existing.title || '' : '',
     required: true,
     'aria-required': 'true'
@@ -1906,7 +2028,7 @@ function buildTaskDialog(existing, refWarning) {
     class: 'input',
     rows: '5',
     maxlength: '20000',
-    placeholder: '详细说明任务背景、范围与期望结果',
+    placeholder: tr('详细说明任务背景、范围与期望结果'),
     value: existing ? existing.description || '' : '',
     required: true,
     'aria-required': 'true'
@@ -1916,11 +2038,11 @@ function buildTaskDialog(existing, refWarning) {
     class: 'input',
     rows: '3',
     maxlength: '10000',
-    placeholder: '怎样算完成？列出可验证的验收条件（可选）',
+    placeholder: tr('怎样算完成？列出可验证的验收条件（可选）'),
     value: existing ? existing.acceptanceCriteria || '' : ''
   })
 
-  const projectSelect = makeSelect('task-project', [{ value: '', label: '不指定' }, ...projectRows], initialProject, {
+  const projectSelect = makeSelect('task-project', [{ value: '', label: tr('不指定') }, ...projectRows], initialProject, {
     disabled: active,
     onChange: () => {
       const projectId = projectSelect.value
@@ -1930,7 +2052,7 @@ function buildTaskDialog(existing, refWarning) {
       }
     }
   })
-  const workspaceSelect = makeSelect('task-workspace', [{ value: '', label: '不指定' }, ...workspaceRows], initialWorkspace, {
+  const workspaceSelect = makeSelect('task-workspace', [{ value: '', label: tr('不指定') }, ...workspaceRows], initialWorkspace, {
     disabled: active,
     onChange: () => {
       if (projectSelect.value) return
@@ -1942,13 +2064,13 @@ function buildTaskDialog(existing, refWarning) {
   })
   const botSelect = makeSelect(
     'task-bot',
-    [{ value: '', label: bots.length ? '选择 Bot…' : '未检测到 Bot' }, ...botRows],
+    [{ value: '', label: bots.length ? tr('选择 Bot…') : tr('未检测到 Bot') }, ...botRows],
     initialBotId,
     { disabled: active }
   )
   const teamSelect = makeSelect(
     'task-team',
-    [{ value: '', label: allTeams.length ? '选择 Team…' : '尚未创建 Team' }, ...teamRows],
+    [{ value: '', label: allTeams.length ? tr('选择团队…') : tr('尚未创建团队') }, ...teamRows],
     initialTeam,
     {
       disabled: active,
@@ -1964,9 +2086,9 @@ function buildTaskDialog(existing, refWarning) {
   const prioritySelect = makeSelect(
     'task-priority',
     [
-      { value: 'high', label: '高' },
-      { value: 'medium', label: '中' },
-      { value: 'low', label: '低' }
+      { value: 'high', label: tr('高') },
+      { value: 'medium', label: tr('中') },
+      { value: 'low', label: tr('低') }
     ],
     initialPriority
   )
@@ -1978,7 +2100,7 @@ function buildTaskDialog(existing, refWarning) {
     ],
     initialLock
   )
-  const parentSelect = makeSelect('task-parent', [{ value: '', label: '无（顶层任务）' }, ...parentRows], initialParent, {
+  const parentSelect = makeSelect('task-parent', [{ value: '', label: tr('无（顶层任务）') }, ...parentRows], initialParent, {
     disabled: active
   })
   const startNowCheckbox = isEdit ? null : el('input', { id: 'task-start-now', type: 'checkbox', checked: true })
@@ -1986,27 +2108,27 @@ function buildTaskDialog(existing, refWarning) {
   const botField = el(
     'label',
     { class: 'field', id: 'field-bot' },
-    el('span', { class: 'field-label' }, '执行 Bot ', el('span', { class: 'req' }, '*')),
+    el('span', { class: 'field-label' }, tr('执行 Bot '), el('span', { class: 'req' }, '*')),
     botSelect,
-    bots.length === 0 ? el('span', { class: 'field-hint' }, '未检测到 Orca Bot，请先在 Orca 中创建 Bot。') : null
+    bots.length === 0 ? el('span', { class: 'field-hint' }, tr('未检测到 Orca Bot，请先在 Orca 中创建 Bot。')) : null
   )
   const teamField = el(
     'label',
     { class: 'field', id: 'field-team' },
-    el('span', { class: 'field-label' }, 'Team ', el('span', { class: 'req' }, '*')),
+    el('span', { class: 'field-label' }, tr('团队 '), el('span', { class: 'req' }, '*')),
     teamSelect,
-    allTeams.length === 0 ? el('span', { class: 'field-hint' }, '还没有 Team，请先到 Teams 标签页创建。') : null
+    allTeams.length === 0 ? el('span', { class: 'field-hint' }, tr('还没有团队，请先到「团队」标签页创建。')) : null
   )
 
   const errorEl = el('div', { class: 'form-error tone-red', role: 'alert', hidden: true })
-  const saveBtn = el('button', { type: 'submit', class: 'btn btn-primary', id: 'task-save-btn' }, isEdit ? '保存修改' : '创建任务')
-  const cancelBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'task-cancel-btn' }, '取消')
-  const closeBtn = el('button', { type: 'button', class: 'icon-btn', 'aria-label': '关闭对话框', title: '关闭' }, '×')
+  const saveBtn = el('button', { type: 'submit', class: 'btn btn-primary', id: 'task-save-btn' }, isEdit ? tr('保存修改') : tr('创建任务'))
+  const cancelBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'task-cancel-btn' }, tr('取消'))
+  const closeBtn = el('button', { type: 'button', class: 'icon-btn', 'aria-label': tr('关闭对话框'), title: tr('关闭') }, '×')
 
   function setBusy(next) {
     busy = next
     saveBtn.disabled = next
-    saveBtn.textContent = next ? '保存中…' : isEdit ? '保存修改' : '创建任务'
+    saveBtn.textContent = next ? tr('保存中…') : isEdit ? tr('保存修改') : tr('创建任务')
     cancelBtn.disabled = next
     closeBtn.disabled = next
   }
@@ -2073,7 +2195,7 @@ function buildTaskDialog(existing, refWarning) {
     el(
       'div',
       { class: 'modal-head' },
-      el('h2', { class: 'modal-title', id: 'modal-title' }, isEdit ? '编辑任务' : '新建任务'),
+      el('h2', { class: 'modal-title', id: 'modal-title' }, isEdit ? tr('编辑任务') : tr('新建任务')),
       closeBtn
     ),
     el(
@@ -2081,20 +2203,20 @@ function buildTaskDialog(existing, refWarning) {
       { class: 'modal-body' },
       errorEl,
       refWarning ? el('div', { class: 'inline-note tone-amber' }, refWarning) : null,
-      active ? el('div', { class: 'inline-note' }, '任务进行中，只能修改标题、描述、验收标准、优先级和锁模式。') : null,
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '标题 ', el('span', { class: 'req' }, '*')), titleInput),
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '描述 ', el('span', { class: 'req' }, '*')), descInput),
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '验收标准'), acInput),
+      active ? el('div', { class: 'inline-note' }, tr('任务进行中，只能修改标题、描述、验收标准、优先级和锁模式。')) : null,
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('标题 '), el('span', { class: 'req' }, '*')), titleInput),
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('描述 '), el('span', { class: 'req' }, '*')), descInput),
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('验收标准')), acInput),
       el(
         'div',
         { class: 'field-grid' },
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, '项目'), projectSelect),
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, '工作区'), workspaceSelect)
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('项目')), projectSelect),
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('工作区')), workspaceSelect)
       ),
       el(
         'fieldset',
         { class: 'fieldset' },
-        el('legend', null, '执行方式'),
+        el('legend', null, tr('执行方式')),
         el('div', { class: 'radio-group' }, execRadios)
       ),
       el(
@@ -2102,10 +2224,10 @@ function buildTaskDialog(existing, refWarning) {
         { class: 'field-grid' },
         botField,
         teamField,
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, '优先级'), prioritySelect),
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, '锁模式'), lockSelect)
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('优先级')), prioritySelect),
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('锁模式')), lockSelect)
       ),
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '父任务'), parentSelect),
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('父任务')), parentSelect),
       !isEdit
         ? el(
             'label',
@@ -2114,11 +2236,11 @@ function buildTaskDialog(existing, refWarning) {
             el(
               'span',
               { class: 'check-field-main' },
-              el('span', { class: 'check-field-title' }, '保存后立即启动任务'),
+              el('span', { class: 'check-field-title' }, tr('保存后立即启动任务')),
               el(
                 'span',
                 { class: 'field-hint' },
-                '启动后会在项目工作区创建 Leader 会话（Team）或向 Bot 发请求（单 Bot），由执行者自动处理。'
+                tr('启动后会在项目工作区创建 Leader 会话（团队）或向 Bot 发请求（单 Bot），由执行者自动处理。')
               )
             )
           )
@@ -2134,11 +2256,11 @@ function buildTaskDialog(existing, refWarning) {
     const title = titleInput.value.trim()
     const description = descInput.value
     if (!title) {
-      showError('任务标题不能为空')
+      showError(tr('任务标题不能为空'))
       return
     }
     if (!description.trim()) {
-      showError('任务描述不能为空')
+      showError(tr('任务描述不能为空'))
       return
     }
     const execType = currentExecType()
@@ -2153,13 +2275,13 @@ function buildTaskDialog(existing, refWarning) {
     if (ac) input.acceptanceCriteria = ac
     if (execType === 'team') {
       if (!teamSelect.value) {
-        showError('团队任务必须选择一个 Team')
+        showError(tr('团队任务必须选择一个团队'))
         return
       }
       input.teamId = teamSelect.value
     } else {
       if (!botSelect.value) {
-        showError('单 Bot 任务必须选择一个 Bot')
+        showError(tr('单 Bot 任务必须选择一个 Bot'))
         return
       }
       input.assignedBotId = botSelect.value
@@ -2195,20 +2317,20 @@ function buildTaskDialog(existing, refWarning) {
     try {
       const res = await request('task.save', input)
       savedTask = res && res.task ? res.task : null
-      if (!savedTask) throw new Error('保存任务失败：响应缺少任务数据')
+      if (!savedTask) throw new Error(tr('保存任务失败：响应缺少任务数据'))
     } catch (error) {
       setBusy(false)
       showError(errorMessage(error))
       return
     }
     closeModal()
-    showToast('success', isEdit ? '任务已保存' : '任务已创建')
+    showToast('success', isEdit ? tr('任务已保存') : tr('任务已创建'))
     await refreshSnapshot()
     await selectTask(savedTask.id, { drawer: true })
     if (startNow) {
       await startTaskWithBusy(savedTask.id, {
-        startingMessage: '正在启动任务…',
-        successMessage: '任务已启动'
+        startingMessage: tr('正在启动任务…'),
+        successMessage: tr('任务已启动')
       })
     }
   })
@@ -2226,7 +2348,7 @@ function buildTaskDialog(existing, refWarning) {
 // ── Team create/edit dialog ────────────────────────────────────────────────
 
 function botOptionLabel(bot) {
-  return `${bot.name}${bot.agent ? ` · ${bot.agent}` : ''}${bot.paused ? '（已暂停）' : ''}`
+  return `${bot.name}${bot.agent ? ` · ${bot.agent}` : ''}${bot.paused ? tr('（已暂停）') : ''}`
 }
 
 function agentLabel(agent) {
@@ -2235,7 +2357,7 @@ function agentLabel(agent) {
 
 function modelOptionLabel(model) {
   const base = model.label && model.label !== model.id ? `${model.label} (${model.id})` : model.id
-  return model.isDefault ? `${base} · 默认` : base
+  return model.isDefault ? tr`${base} · 默认` : base
 }
 
 async function openTeamDialog(teamId = null) {
@@ -2254,14 +2376,14 @@ async function openTeamDialog(teamId = null) {
     ])
     botsError = botsFailure
     const failedOther = otherResults.find(result => result.status === 'rejected')
-    if (failedOther) refWarning = `加载 Leader/项目选项失败：${errorMessage(failedOther.reason)}`
+    if (failedOther) refWarning = tr`加载 Leader/项目选项失败：${errorMessage(failedOther.reason)}`
   } finally {
     state.dialogOpening = false
     renderApp()
   }
   const existing = teamId ? teamById(teamId) : null
   if (teamId && !existing) {
-    showToast('error', '团队不存在')
+    showToast('error', tr('团队不存在'))
     return
   }
   if (existing) {
@@ -2282,7 +2404,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
   const agentRows = agents.map(agent => ({ value: agent.id, label: agentLabel(agent) }))
   let initialAgent = existing && existing.leaderAgent ? existing.leaderAgent : ''
   if (initialAgent && !agentRows.some(o => o.value === initialAgent)) {
-    agentRows.unshift({ value: initialAgent, label: `${initialAgent}（当前）` })
+    agentRows.unshift({ value: initialAgent, label: tr`${initialAgent}（当前）` })
   }
   if (!initialAgent) {
     const fallback = agents.find(agent => agent.isDefault) || agents[0]
@@ -2293,23 +2415,23 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     { id: 'team-leader-agent', class: 'input', value: initialAgent },
     agentRows.length
       ? agentRows.map(o => el('option', { value: o.value }, o.label))
-      : el('option', { value: '' }, '未检测到已安装 Agent')
+      : el('option', { value: '' }, tr('未检测到已安装 Agent'))
   )
   const surfaceSelect = el(
     'select',
     { id: 'team-leader-surface', class: 'input', value: existing && existing.leaderSurface === 'terminal' ? 'terminal' : 'chat' },
-    el('option', { value: 'chat' }, 'chat 优先（会话）'),
-    el('option', { value: 'terminal' }, 'terminal 终端')
+    el('option', { value: 'chat' }, tr('会话优先（chat）')),
+    el('option', { value: 'terminal' }, tr('终端（terminal）'))
   )
   const modelSelect = el(
     'select',
     { id: 'team-leader-model', class: 'input', disabled: true },
-    el('option', { value: '' }, initialAgent ? '加载模型列表…' : '默认模型')
+    el('option', { value: '' }, initialAgent ? tr('加载模型列表…') : tr('默认模型'))
   )
   const effortSelect = el(
     'select',
     { id: 'team-leader-effort', class: 'input', disabled: true },
-    el('option', { value: '' }, '默认')
+    el('option', { value: '' }, tr('默认'))
   )
   const modelHint = el('span', { class: 'field-hint', id: 'team-model-hint', hidden: true })
 
@@ -2318,7 +2440,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     type: 'text',
     class: 'input',
     maxlength: '100',
-    placeholder: '例如：发布准备小组',
+    placeholder: tr('例如：发布准备小组'),
     value: existing ? existing.name || '' : '',
     required: true,
     'aria-required': 'true'
@@ -2326,12 +2448,12 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
 
   const projectRows = projects.map(p => ({ value: p.id, label: p.name || p.id }))
   if (existing && existing.defaultProjectId && !projectRows.some(o => o.value === existing.defaultProjectId)) {
-    projectRows.push({ value: existing.defaultProjectId, label: `${existing.defaultProjectId}（当前）` })
+    projectRows.push({ value: existing.defaultProjectId, label: tr`${existing.defaultProjectId}（当前）` })
   }
   const projectSelect = el(
     'select',
     { id: 'team-project', class: 'input', value: existing ? existing.defaultProjectId || '' : '' },
-    el('option', { value: '' }, '不指定'),
+    el('option', { value: '' }, tr('不指定')),
     projectRows.map(o => el('option', { value: o.value }, o.label))
   )
 
@@ -2395,26 +2517,26 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     id: 'member-search',
     type: 'search',
     class: 'input member-search',
-    placeholder: '搜索 Bot 名称 / agent / 擅长领域…',
-    'aria-label': '搜索成员 Bot',
+    placeholder: tr('搜索 Bot 名称 / agent / 擅长领域…'),
+    'aria-label': tr('搜索成员 Bot'),
     value: ''
   })
-  const memberCountEl = el('span', { class: 'members-selected-count', id: 'member-selected-count', 'aria-live': 'polite' }, '已选 0')
+  const memberCountEl = el('span', { class: 'members-selected-count', id: 'member-selected-count', 'aria-live': 'polite' }, tr('已选 0'))
   const selectVisibleBtn = el(
     'button',
-    { type: 'button', class: 'btn btn-secondary btn-sm', id: 'member-select-visible', title: '全选当前筛选结果' },
-    '全选'
+    { type: 'button', class: 'btn btn-secondary btn-sm', id: 'member-select-visible', title: tr('全选当前筛选结果') },
+    tr('全选')
   )
   const clearMembersBtn = el(
     'button',
-    { type: 'button', class: 'btn btn-secondary btn-sm', id: 'member-clear', title: '清空全部已选成员' },
-    '清空选择'
+    { type: 'button', class: 'btn btn-secondary btn-sm', id: 'member-clear', title: tr('清空全部已选成员') },
+    tr('清空选择')
   )
   const botsErrorText = el('span', { class: 'members-error-text' }, '')
   const retryBotsBtn = el(
     'button',
     { type: 'button', class: 'btn btn-secondary btn-sm', id: 'team-refresh-bots' },
-    '刷新 Bot 列表'
+    tr('刷新 Bot 列表')
   )
   const botsErrorBox = el(
     'div',
@@ -2422,7 +2544,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     botsErrorText,
     retryBotsBtn
   )
-  const memberPicker = el('div', { class: 'member-picker', id: 'member-picker', role: 'group', 'aria-label': '成员 Bot 列表' })
+  const memberPicker = el('div', { class: 'member-picker', id: 'member-picker', role: 'group', 'aria-label': tr('成员 Bot 列表') })
 
   function filteredBots() {
     const query = String(memberSearchInput.value || '').trim().toLowerCase()
@@ -2434,48 +2556,48 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
 
   function updateMemberToolbar() {
     const visible = filteredBots()
-    memberCountEl.textContent = `已选 ${selectedMembers.size}`
+    memberCountEl.textContent = tr`已选 ${selectedMembers.size}`
     selectVisibleBtn.disabled = visible.length === 0 || visible.every(bot => selectedMembers.has(botKeyOf(bot)))
-    selectVisibleBtn.title = visible.length === 0 ? '当前筛选结果中没有 Bot' : '全选当前筛选结果（不影响被筛选隐藏的已选成员）'
+    selectVisibleBtn.title = visible.length === 0 ? tr('当前筛选结果中没有 Bot') : tr('全选当前筛选结果（不影响被筛选隐藏的已选成员）')
     clearMembersBtn.disabled = selectedMembers.size === 0
   }
 
   function syncBotsError() {
     botsErrorBox.hidden = !botsError
-    botsErrorText.textContent = botsError ? `加载 Bot 列表失败：${botsError}` : ''
+    botsErrorText.textContent = botsError ? tr`加载 Bot 列表失败：${botsError}` : ''
     retryBotsBtn.disabled = botsLoading
-    retryBotsBtn.textContent = botsLoading ? '刷新中…' : '刷新 Bot 列表'
+    retryBotsBtn.textContent = botsLoading ? tr('刷新中…') : tr('刷新 Bot 列表')
   }
 
   function renderMemberOption({ key, name, agent, paused, specialty, missing, checked, entry }) {
     const checkbox = el('input', { type: 'checkbox', class: 'member-check', checked })
     const badges = []
     if (missing) {
-      badges.push(el('span', { class: 'badge tone-amber' }, '未找到'))
+      badges.push(el('span', { class: 'badge tone-amber' }, tr('未找到')))
     } else {
       if (agent) badges.push(el('span', { class: 'badge tone-gray' }, agent))
-      if (paused) badges.push(el('span', { class: 'badge tone-amber' }, '已暂停'))
+      if (paused) badges.push(el('span', { class: 'badge tone-amber' }, tr('已暂停')))
     }
     const detailNode = missing
       ? el(
           'span',
           { class: 'member-option-specialty' },
           botsError && bots.length === 0
-            ? 'Bot 列表加载失败，暂未核对；取消勾选后保存将不再包含'
-            : '未在 Orca Bot 列表中找到；取消勾选后保存将不再包含'
+            ? tr('Bot 列表加载失败，暂未核对；取消勾选后保存将不再包含')
+            : tr('未在 Orca Bot 列表中找到；取消勾选后保存将不再包含')
         )
       : specialty
-        ? el('span', { class: 'member-option-specialty', title: `来自 Bot 的 SOUL 简介：${specialty}` }, `SOUL 简介：${specialty}`)
+        ? el('span', { class: 'member-option-specialty', title: tr`来自 Bot 的 SOUL 简介：${specialty}` }, tr`SOUL 简介：${specialty}`)
         : null
     const pausedNode =
       !missing && paused
-        ? el('span', { class: 'member-option-note tone-amber' }, '已暂停：仍可勾选，启动任务前请先恢复该 Bot')
+        ? el('span', { class: 'member-option-note tone-amber' }, tr('已暂停：仍可勾选，启动任务前请先恢复该 Bot'))
         : null
     const row = el(
       'label',
       {
         class: `member-option${checked ? ' is-selected' : ''}${missing ? ' is-legacy' : ''}`,
-        title: missing ? '该成员未在当前 Orca Bot 列表中找到' : undefined
+        title: missing ? tr('该成员未在当前 Orca Bot 列表中找到') : undefined
       },
       checkbox,
       el(
@@ -2511,15 +2633,15 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
           'div',
           { class: 'member-legacy-head' },
           botsError && bots.length === 0
-            ? '已保留成员（Bot 列表加载失败，暂未核对；保存时保留勾选成员）'
-            : '已保留成员（未在 Orca Bot 列表中找到；保存时保留勾选成员）'
+            ? tr('已保留成员（Bot 列表加载失败，暂未核对；保存时保留勾选成员）')
+            : tr('已保留成员（未在 Orca Bot 列表中找到；保存时保留勾选成员）')
         )
       )
       for (const [key, entry] of legacyMembers) {
         nodes.push(
           renderMemberOption({
             key,
-            name: entry.botName || entry.botId || '未知 Bot',
+            name: entry.botName || entry.botId || tr('未知 Bot'),
             missing: true,
             checked: selectedMembers.has(key),
             entry
@@ -2535,12 +2657,12 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
             'div',
             { class: 'member-empty' },
             botsError
-              ? 'Bot 列表加载失败，暂无法选择新成员。请点击上方「刷新 Bot 列表」重试。'
-              : '未检测到 Orca Bot。请先在 Orca 中创建 Bot，再重新打开此窗口选择成员。'
+              ? tr('Bot 列表加载失败，暂无法选择新成员。请点击上方「刷新 Bot 列表」重试。')
+              : tr('未检测到 Orca Bot。请先在 Orca 中创建 Bot，再重新打开此窗口选择成员。')
           )
         )
       } else if (String(memberSearchInput.value || '').trim()) {
-        nodes.push(el('div', { class: 'member-empty' }, '没有匹配的 Bot，试试其他关键词。'))
+        nodes.push(el('div', { class: 'member-empty' }, tr('没有匹配的 Bot，试试其他关键词。')))
       }
     }
     for (const bot of visible) {
@@ -2548,7 +2670,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
       nodes.push(
         renderMemberOption({
           key,
-          name: bot.name || bot.id || '未命名 Bot',
+          name: bot.name || bot.id || tr('未命名 Bot'),
           agent: bot.agent,
           paused: Boolean(bot.paused),
           specialty: bot.specialty ? String(bot.specialty).trim() : '',
@@ -2622,8 +2744,8 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     el(
       'div',
       { class: 'members-head' },
-      el('span', { class: 'members-head-title' }, '成员'),
-      el('span', { class: 'members-sub' }, '从 Orca 的 Bot 中勾选可协作成员。')
+      el('span', { class: 'members-head-title' }, tr('成员')),
+      el('span', { class: 'members-sub' }, tr('从 Orca 的 Bot 中勾选可协作成员。'))
     ),
     botsErrorBox,
     el('div', { class: 'members-toolbar' }, memberSearchInput, memberCountEl),
@@ -2632,7 +2754,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
       { class: 'members-actions' },
       selectVisibleBtn,
       clearMembersBtn,
-      el('span', { class: 'members-hint' }, '全选仅作用于当前筛选结果')
+      el('span', { class: 'members-hint' }, tr('全选仅作用于当前筛选结果'))
     ),
     memberPicker
   )
@@ -2644,9 +2766,9 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     const model = modelRows.find(m => m.id === modelSelect.value) || null
     const efforts = model && Array.isArray(model.efforts) ? model.efforts : []
     const desired = initialEffort || ''
-    const options = [el('option', { value: '' }, '默认')]
+    const options = [el('option', { value: '' }, tr('默认'))]
     for (const effort of efforts) options.push(el('option', { value: effort.value }, effort.label || effort.value))
-    if (desired && !efforts.some(e => e.value === desired)) options.push(el('option', { value: desired }, `${desired}（当前）`))
+    if (desired && !efforts.some(e => e.value === desired)) options.push(el('option', { value: desired }, tr`${desired}（当前）`))
     effortSelect.replaceChildren(...options)
     effortSelect.value = desired && [...effortSelect.options].some(o => o.value === desired) ? desired : ''
     effortSelect.disabled = efforts.length === 0 && !desired
@@ -2656,17 +2778,17 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     modelRows = []
     modelHint.hidden = true
     modelHint.textContent = ''
-    effortSelect.replaceChildren(el('option', { value: '' }, '默认'))
+    effortSelect.replaceChildren(el('option', { value: '' }, tr('默认')))
     effortSelect.value = ''
     effortSelect.disabled = true
     if (!agent) {
-      modelSelect.replaceChildren(el('option', { value: '' }, '默认模型'))
+      modelSelect.replaceChildren(el('option', { value: '' }, tr('默认模型')))
       modelSelect.value = ''
       modelSelect.disabled = true
       return
     }
     modelSelect.disabled = true
-    modelSelect.replaceChildren(el('option', { value: '' }, '加载模型列表…'))
+    modelSelect.replaceChildren(el('option', { value: '' }, tr('加载模型列表…')))
     modelSelect.value = ''
     try {
       const res = await request('agents.models', { agent })
@@ -2675,14 +2797,14 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     } catch (error) {
       if (seq !== modelRequestSeq) return
       modelRows = []
-      modelHint.textContent = `加载模型列表失败：${errorMessage(error)}`
+      modelHint.textContent = tr`加载模型列表失败：${errorMessage(error)}`
       modelHint.hidden = false
     }
     if (seq !== modelRequestSeq) return
-    const options = [el('option', { value: '' }, '默认模型')]
+    const options = [el('option', { value: '' }, tr('默认模型'))]
     for (const model of modelRows) options.push(el('option', { value: model.id }, modelOptionLabel(model)))
     if (initialModel && !modelRows.some(m => m.id === initialModel)) {
-      options.push(el('option', { value: initialModel }, `${initialModel}（当前）`))
+      options.push(el('option', { value: initialModel }, tr`${initialModel}（当前）`))
     }
     modelSelect.replaceChildren(...options)
     modelSelect.disabled = false
@@ -2697,17 +2819,17 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
   })
 
   const errorEl = el('div', { class: 'form-error tone-red', role: 'alert', hidden: true })
-  const saveBtn = el('button', { type: 'submit', class: 'btn btn-primary', id: 'team-save-btn' }, isEdit ? '保存' : '创建团队')
-  const cancelBtn = el('button', { type: 'button', class: 'btn btn-secondary' }, '取消')
+  const saveBtn = el('button', { type: 'submit', class: 'btn btn-primary', id: 'team-save-btn' }, isEdit ? tr('保存') : tr('创建团队'))
+  const cancelBtn = el('button', { type: 'button', class: 'btn btn-secondary' }, tr('取消'))
   const deleteBtn = isEdit
-    ? el('button', { type: 'button', class: 'btn btn-danger', id: 'team-delete-btn' }, '删除团队')
+    ? el('button', { type: 'button', class: 'btn btn-danger', id: 'team-delete-btn' }, tr('删除团队'))
     : null
-  const closeBtn = el('button', { type: 'button', class: 'icon-btn', 'aria-label': '关闭对话框', title: '关闭' }, '×')
+  const closeBtn = el('button', { type: 'button', class: 'icon-btn', 'aria-label': tr('关闭对话框'), title: tr('关闭') }, '×')
 
   function setBusy(next) {
     busy = next
     saveBtn.disabled = next
-    saveBtn.textContent = next ? '保存中…' : isEdit ? '保存' : '创建团队'
+    saveBtn.textContent = next ? tr('保存中…') : isEdit ? tr('保存') : tr('创建团队')
     cancelBtn.disabled = next
     closeBtn.disabled = next
     if (deleteBtn) deleteBtn.disabled = next
@@ -2735,10 +2857,10 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     deleteBtn.addEventListener('click', async () => {
       if (!existing || busy) return
       const confirmed = await askUser({
-        title: '删除团队',
-        message: `确定删除团队「${existing.name}」吗？此操作不可恢复。`,
-        confirmLabel: '删除',
-        cancelLabel: '取消',
+        title: tr('删除团队'),
+        message: tr`确定删除团队「${existing.name}」吗？此操作不可恢复。`,
+        confirmLabel: tr('删除'),
+        cancelLabel: tr('取消'),
         danger: true
       })
       if (!confirmed) return
@@ -2747,7 +2869,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
       try {
         await request('team.delete', { id: existing.id })
         closeModal()
-        showToast('success', '团队已删除')
+        showToast('success', tr('团队已删除'))
         if (state.selectedTeamId === existing.id) state.selectedTeamId = null
         await refreshSnapshot()
         updateUi({ tab: 'teams', teamId: null }).catch(() => undefined)
@@ -2764,7 +2886,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     el(
       'div',
       { class: 'modal-head' },
-      el('h2', { class: 'modal-title' }, isEdit ? '编辑团队' : '新建团队'),
+      el('h2', { class: 'modal-title' }, isEdit ? tr('编辑团队') : tr('新建团队')),
       closeBtn
     ),
     el(
@@ -2775,22 +2897,22 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
       el(
         'div',
         { class: 'inline-note' },
-        '团队只保存 Leader 与成员关系；成员 Bot 的 SOUL / 记忆 / 模型保持不变；Leader 会按内置流程自动拆解、协调成员并提交验收。'
+        tr('团队只保存 Leader 与成员关系；成员 Bot 的 SOUL / 记忆 / 模型保持不变；Leader 会按内置流程自动拆解、协调成员并提交验收。')
       ),
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '团队名称 ', el('span', { class: 'req' }, '*')), nameInput),
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('团队名称 '), el('span', { class: 'req' }, '*')), nameInput),
       el(
         'div',
         { class: 'field-grid' },
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Leader Agent ', el('span', { class: 'req' }, '*')), agentSelect),
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Leader 会话方式'), surfaceSelect)
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('Leader Agent（领队） '), el('span', { class: 'req' }, '*')), agentSelect),
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('Leader 会话方式')), surfaceSelect)
       ),
       el(
         'div',
         { class: 'field-grid' },
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Leader 模型'), modelSelect, modelHint),
-        el('label', { class: 'field' }, el('span', { class: 'field-label' }, '推理强度'), effortSelect)
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('Leader 模型')), modelSelect, modelHint),
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('推理强度')), effortSelect)
       ),
-      el('label', { class: 'field' }, el('span', { class: 'field-label' }, '默认项目'), projectSelect),
+      el('label', { class: 'field' }, el('span', { class: 'field-label' }, tr('默认项目')), projectSelect),
       membersBox
     ),
     el('div', { class: 'modal-foot' }, deleteBtn, el('span', { class: 'spacer' }), cancelBtn, saveBtn)
@@ -2802,12 +2924,12 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     clearError()
     const name = nameInput.value.trim()
     if (!name) {
-      showError('团队名称不能为空')
+      showError(tr('团队名称不能为空'))
       return
     }
     const leaderAgent = agentSelect.value
     if (!leaderAgent) {
-      showError('请选择 Leader Agent')
+      showError(tr('请选择 Leader Agent（领队）'))
       return
     }
     const members = collectMembers()
@@ -2825,7 +2947,7 @@ function buildTeamDialog(existing, refWarning, initialBotsError = '') {
     try {
       const res = await request('team.save', input)
       closeModal()
-      showToast('success', isEdit ? '团队已保存' : '团队已创建')
+      showToast('success', isEdit ? tr('团队已保存') : tr('团队已创建'))
       state.selectedTeamId = res.team.id
       updateUi({ tab: 'teams', teamId: res.team.id }).catch(() => undefined)
       await refreshSnapshot()
@@ -2882,7 +3004,7 @@ async function startTaskWithBusy(id, opts = {}) {
     if (opts.successMessage) showToast('success', opts.successMessage)
     return true
   } catch (error) {
-    showToast('error', `启动任务失败：${errorMessage(error)}`)
+    showToast('error', tr`启动任务失败：${errorMessage(error)}`)
     return false
   } finally {
     state.busy.delete(busyKey)
@@ -2894,8 +3016,8 @@ async function doStartTask() {
   const detail = currentDetail()
   if (!detail) return
   await startTaskWithBusy(detail.task.id, {
-    startingMessage: '正在启动任务…',
-    successMessage: '任务已启动'
+    startingMessage: tr('正在启动任务…'),
+    successMessage: tr('任务已启动')
   })
 }
 
@@ -2907,7 +3029,7 @@ async function doSubmitTask() {
   const result = state.detailUi.result.trim()
   if (result) input.result = result
   await runTaskAction('submit', id, () => request('task.submit', input), {
-    successMessage: '已提交验收',
+    successMessage: tr('已提交验收'),
     onSuccess: () => {
       state.detailUi.result = ''
     }
@@ -2920,17 +3042,17 @@ async function doAcceptTask() {
   const task = detail.task
   const id = task.id
   const comment = await askUser({
-    title: '验收通过',
-    message: `确定通过任务「${task.title}」的验收吗？`,
-    input: { label: '验收说明（可选）', placeholder: '可填写验收备注（可选）' },
-    confirmLabel: '验收通过',
-    cancelLabel: '取消'
+    title: tr('验收通过'),
+    message: tr`确定通过任务「${task.title}」的验收吗？`,
+    input: { label: tr('验收说明（可选）'), placeholder: tr('可填写验收备注（可选）') },
+    confirmLabel: tr('验收通过'),
+    cancelLabel: tr('取消')
   })
   if (comment === null) return
   const input = { id }
   if (comment) input.comment = comment
   await runTaskAction('accept', id, () => request('task.accept', input), {
-    successMessage: '验收通过，任务已完成'
+    successMessage: tr('验收通过，任务已完成')
   })
 }
 
@@ -2940,18 +3062,18 @@ async function doCancelTask() {
   const task = detail.task
   const id = task.id
   const reason = await askUser({
-    title: '取消任务',
-    message: `确定取消任务「${task.title}」吗？`,
-    input: { label: '取消原因（可选）', placeholder: '可选：说明取消原因' },
-    confirmLabel: '取消任务',
-    cancelLabel: '返回',
+    title: tr('取消任务'),
+    message: tr`确定取消任务「${task.title}」吗？`,
+    input: { label: tr('取消原因（可选）'), placeholder: tr('可选：说明取消原因') },
+    confirmLabel: tr('取消任务'),
+    cancelLabel: tr('返回'),
     danger: true
   })
   if (reason === null) return
   const input = { id }
   if (reason) input.reason = reason
   await runTaskAction('cancel', id, () => request('task.cancel', input), {
-    successMessage: '任务已取消'
+    successMessage: tr('任务已取消')
   })
 }
 
@@ -2960,23 +3082,23 @@ async function doDeleteTask() {
   if (!detail) return
   const task = detail.task
   if (detail.subtasks && detail.subtasks.length > 0) {
-    showToast('error', '该任务还有子任务，请先处理子任务')
+    showToast('error', tr('该任务还有子任务，请先处理子任务'))
     return
   }
   if (task.status === 'in_progress' || task.status === 'pending_review') {
-    showToast('error', '进行中或待验收的任务不能删除；请先取消或完成验收')
+    showToast('error', tr('进行中或待验收的任务不能删除；请先取消或完成验收'))
     return
   }
   const confirmed = await askUser({
-    title: '删除任务',
-    message: `确定删除任务「${task.title}」吗？此操作不可恢复。`,
-    confirmLabel: '删除',
-    cancelLabel: '取消',
+    title: tr('删除任务'),
+    message: tr`确定删除任务「${task.title}」吗？此操作不可恢复。`,
+    confirmLabel: tr('删除'),
+    cancelLabel: tr('取消'),
     danger: true
   })
   if (!confirmed) return
   await runTaskAction('delete', task.id, () => request('task.delete', { id: task.id }), {
-    successMessage: '任务已删除',
+    successMessage: tr('任务已删除'),
     onSuccess: () => {
       state.selectedTaskId = null
       state.inlineDetailOpen = false
@@ -3009,11 +3131,11 @@ async function doRejectTask() {
   const id = detail.task.id
   const feedback = state.detailUi.feedback.trim()
   if (!feedback) {
-    showToast('error', '请填写退回反馈')
+    showToast('error', tr('请填写退回反馈'))
     return
   }
   await runTaskAction('reject', id, () => request('task.reject', { id, feedback }, { timeoutMs: 60000 }), {
-    successMessage: '已退回并发送反馈',
+    successMessage: tr('已退回并发送反馈'),
     onSuccess: () => {
       state.detailUi.feedbackOpen = false
       state.detailUi.feedback = ''
@@ -3027,11 +3149,11 @@ async function doAddComment() {
   const id = detail.task.id
   const text = state.detailUi.comment.trim()
   if (!text) {
-    showToast('error', '评论内容不能为空')
+    showToast('error', tr('评论内容不能为空'))
     return
   }
   await runTaskAction('comment', id, () => request('task.comment', { taskId: id, text }), {
-    successMessage: '评论已添加',
+    successMessage: tr('评论已添加'),
     onSuccess: () => {
       state.detailUi.comment = ''
     }
@@ -3047,11 +3169,11 @@ async function doOpenSession(sessionId, rowId) {
   renderApp()
   try {
     const res = await request('task.openSession', { taskId, sessionId }, { timeoutMs: 60000 })
-    const message = (res && res.message) || (res && res.opened ? '已打开会话' : '未能打开会话')
+    const message = (res && res.message) || (res && res.opened ? tr('已打开会话') : tr('未能打开会话'))
     state.detailUi.sessionNotice = message
     showToast(res && res.opened ? 'success' : 'warn', message)
   } catch (error) {
-    const message = `打开会话失败：${errorMessage(error)}`
+    const message = tr`打开会话失败：${errorMessage(error)}`
     state.detailUi.sessionNotice = message
     showToast('error', message)
   } finally {
@@ -3085,12 +3207,12 @@ async function checkHelper() {
     const helper = await request('helper.status')
     if (state.snapshot) state.snapshot.helper = helper
     if (helper && helper.available) {
-      showToast('success', `Helper 可用${helper.nodePath ? `（Node：${helper.nodePath}）` : ''}`)
+      showToast('success', tr`Helper 可用${helper.nodePath ? tr`（Node：${helper.nodePath}）` : ''}`)
     } else {
-      showToast('error', `Helper 不可用：${(helper && helper.issue) || '未检测到可用的 Node 运行时'}`)
+      showToast('error', tr`Helper 不可用：${(helper && helper.issue) || tr('未检测到可用的 Node 运行时')}`)
     }
   } catch (error) {
-    showToast('error', `检查 Helper 失败：${errorMessage(error)}`)
+    showToast('error', tr`检查 Helper 失败：${errorMessage(error)}`)
   } finally {
     state.helperChecking = false
     renderApp()
@@ -3104,7 +3226,7 @@ async function openBoardView() {
   try {
     await request('view.open', { kind: 'board' })
   } catch (error) {
-    showToast('error', `无法打开看板：${errorMessage(error)}`)
+    showToast('error', tr`无法打开看板：${errorMessage(error)}`)
   } finally {
     state.busy.delete('open-board')
     renderApp()
@@ -3119,7 +3241,7 @@ async function manualRefresh() {
   try {
     const results = await Promise.allSettled([refreshSnapshot(), loadWorkspaces(), loadBots(), loadAgents()])
     const failedRef = results.slice(1).find(result => result.status === 'rejected')
-    if (failedRef) showToast('warn', `部分选项加载失败：${errorMessage(failedRef.reason)}`)
+    if (failedRef) showToast('warn', tr`部分选项加载失败：${errorMessage(failedRef.reason)}`)
   } finally {
     state.busy.delete('refresh-all')
     renderApp()
@@ -3278,6 +3400,7 @@ export async function startApp(options = {}) {
   if (started) return
   started = true
   state.mode = options.mode === 'board' ? 'board' : 'panel'
+  syncOrcaLocale()
   if (state.mode === 'board') {
     const doc = window.orca && window.orca.document
     if (doc && typeof doc.get === 'function') void doc.get().catch(() => undefined)

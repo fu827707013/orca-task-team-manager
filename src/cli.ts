@@ -4,6 +4,7 @@
 // (no shell), so titles and feedback cannot inject flags or shell syntax.
 import { execFile } from 'node:child_process'
 import type { AgentInfo, BotInfo, ModelInfo } from './shared/types'
+import { trw } from './shared/i18n'
 
 const DEFAULT_TIMEOUT_MS = 30_000
 const LAUNCH_TIMEOUT_MS = 120_000
@@ -64,7 +65,7 @@ export function runOrcaRaw(args: string[], opts: RunOpts = {}): Promise<unknown>
               ? err.message
               : typeof err?.code === 'string'
                 ? err.code
-                : 'Orca command failed'
+                : trw('Orca 命令执行失败')
           reject(new OrcaCliError(message, typeof err?.code === 'string' ? err.code : 'action_failed', err?.data))
           return
         }
@@ -73,12 +74,12 @@ export function runOrcaRaw(args: string[], opts: RunOpts = {}): Promise<unknown>
           const message =
             envelope && typeof (envelope.error as { message?: string })?.message === 'string'
               ? String((envelope.error as { message: string }).message)
-              : errText || out || error.message || 'Orca command failed'
+              : errText || out || error.message || trw('Orca 命令执行失败')
           reject(new OrcaCliError(message, code))
           return
         }
         if (parsed === null) {
-          reject(new OrcaCliError(out || errText || 'Orca command returned no JSON output'))
+          reject(new OrcaCliError(out || errText || trw('Orca 命令未返回 JSON 输出')))
           return
         }
         if (envelope && 'result' in envelope) {
@@ -266,7 +267,7 @@ export async function agentRead(id: string, limit = 20): Promise<AgentReadResult
 export async function agentSend(id: string, text: string): Promise<{ status?: string; receipt?: Record<string, unknown>; message?: string }> {
   const result = asRecord(await runOrcaRaw(['agent', 'send', id, text, '--json']))
   if (result.status === 'refused') {
-    throw new OrcaCliError(String(result.message ?? 'The chat refused the message'), String(result.code ?? 'action_failed'))
+    throw new OrcaCliError(String(result.message ?? trw('会话拒绝接收该消息')), String(result.code ?? 'action_failed'))
   }
   return result as { status?: string; receipt?: Record<string, unknown>; message?: string }
 }
@@ -409,6 +410,6 @@ export async function terminalCreate(worktree: string, title: string): Promise<s
   )
   const terminal = asRecord(result.terminal)
   const handle = typeof terminal.handle === 'string' ? terminal.handle : ''
-  if (!handle) throw new OrcaCliError('terminal create returned no terminal handle')
+  if (!handle) throw new OrcaCliError(trw('创建终端后未返回终端句柄'))
   return handle
 }

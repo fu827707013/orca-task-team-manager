@@ -11,6 +11,7 @@ export type Priority = 'high' | 'medium' | 'low'
 export type ExecutionType = 'single_bot' | 'team'
 export type LeaderSurface = 'chat' | 'terminal'
 export type LockMode = 'none' | 'write'
+export type Locale = 'en' | 'zh-CN'
 export type SessionKind = 'workspace_chat' | 'workspace_terminal' | 'bot_chat'
 export type SessionRole = 'leader' | 'executor' | 'member'
 export type CommentSenderType = 'user' | 'bot' | 'leader' | 'plugin'
@@ -123,7 +124,7 @@ export type ProcessedEvent = {
 }
 
 export type UiState = {
-  tab: 'tasks' | 'teams'
+  tab: 'tasks' | 'teams' | 'settings'
   view: 'board' | 'list'
   taskId: string | null
   teamId: string | null

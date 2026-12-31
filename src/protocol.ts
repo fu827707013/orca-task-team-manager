@@ -50,7 +50,7 @@ declare module 'orca' {
     }
     'helper.status': { output: HelperStatus }
 
-    'ui.update': { input: Partial<UiState>; output: { uiState: UiState } }
+    'ui.update': { input: Partial<UiState> & { locale?: string }; output: { uiState: UiState } }
     'view.open': {
       input: {
         kind: 'board' | 'task' | 'team'

@@ -136,7 +136,7 @@ test('creates tasks and teams, validates input and keeps secrets out of snapshot
 
     await expectReject(
       worker.request('task.save', { title: '   ', description: 'x', executionType: 'single_bot', assignedBotName: 'test' }),
-      /标题/
+      /title/i
     )
 
     const teamResult = await worker.request('team.save', {
@@ -150,7 +150,7 @@ test('creates tasks and teams, validates input and keeps secrets out of snapshot
     assert.equal(team.members[0].botName, 'test')
     await expectReject(
       worker.request('team.save', { name: '测试团队', leaderAgent: 'dsh', members: [] }),
-      /已存在/
+      /already exists/i
     )
 
     const saved = await worker.request('task.save', {
@@ -193,7 +193,7 @@ test('creates tasks and teams, validates input and keeps secrets out of snapshot
     assert.equal(detail2.comments.length, 1)
 
     // A team that active tasks depend on cannot be deleted.
-    await expectReject(worker.request('team.delete', { id: team.id }), /使用/)
+    await expectReject(worker.request('team.delete', { id: team.id }), /used by/i)
     const cancelled = await worker.request('task.cancel', { id: task.id, reason: '不做了' })
     assert.equal(cancelled.task.status, 'cancelled')
     await worker.request('team.delete', { id: team.id })
@@ -236,7 +236,7 @@ test('maps agent.status.changed by paneKey without auto-submitting', async () =>
     await worker.emit('agent.status.changed', base)
     let detail = await worker.request('task.get', { id: task.id })
     assert.equal(detail.task.status, 'blocked')
-    assert.match(String(detail.task.blockReason), /授权|用户/)
+    assert.match(String(detail.task.blockReason), /authorization|user/i)
     assert.equal(detail.sessions[0].providerSessionId, 'provider-session-1')
     const activityCount = detail.activities.length
 
@@ -322,7 +322,35 @@ test('view.open explains why it needs a local workspace', async () => {
   const host = mockHost(baseHostOptions())
   const worker = (await mountWorker(main, { host })) as unknown as LooseWorker
   try {
-    await expectReject(worker.request('view.open', { kind: 'board' }), /工作区/)
+    await expectReject(worker.request('view.open', { kind: 'board' }), /workspace/i)
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('follows the Orca locale reported by the panel', async () => {
+  const host = mockHost(baseHostOptions())
+  const worker = (await mountWorker(main, { host })) as unknown as LooseWorker
+  try {
+    await expectReject(
+      worker.request('task.save', { title: '   ', description: 'x', executionType: 'single_bot', assignedBotName: 'test' }),
+      /title/i
+    )
+    await worker.request('ui.update', { locale: 'zh-CN' })
+    await expectReject(
+      worker.request('task.save', { title: '   ', description: 'x', executionType: 'single_bot', assignedBotName: 'test' }),
+      /任务标题不能为空/
+    )
+    await worker.request('ui.update', { locale: 'zh-Hant' })
+    await expectReject(
+      worker.request('task.save', { title: '   ', description: 'x', executionType: 'single_bot', assignedBotName: 'test' }),
+      /任务标题不能为空/
+    )
+    await worker.request('ui.update', { locale: 'en-US' })
+    await expectReject(
+      worker.request('task.save', { title: '   ', description: 'x', executionType: 'single_bot', assignedBotName: 'test' }),
+      /title/i
+    )
   } finally {
     await worker.deactivate()
   }

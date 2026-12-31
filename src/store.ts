@@ -11,6 +11,7 @@ import type {
   UiState,
   WorkspaceLock
 } from './shared/types'
+import { trw } from './shared/i18n'
 
 export type StorageLike = {
   get(key: string): Promise<unknown>
@@ -110,7 +111,7 @@ export async function writeArray(storage: StorageLike, key: string, items: unkno
     const bytes = itemBytes(item)
     if (bytes + 2 > PART_BYTES) {
       throw new Error(
-        `A ${key} entry is ${bytes} bytes; at most ${PART_BYTES} bytes fit in one storage part. Shorten it and try again.`
+        trw`存储项 ${key} 单条为 ${bytes} bytes，超出单个分片上限 ${PART_BYTES} bytes。请缩短内容后重试。`
       )
     }
     if (part.length > 0 && size + bytes + 2 > PART_BYTES) {
@@ -162,7 +163,7 @@ export async function readArray<T>(storage: StorageLike, key: string): Promise<T
 function normalizeUiState(value: unknown): UiState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ...DEFAULT_UI }
   const v = value as Record<string, unknown>
-  const tab = v.tab === 'teams' ? 'teams' : 'tasks'
+  const tab = v.tab === 'teams' || v.tab === 'settings' ? v.tab : 'tasks'
   const view = v.view === 'list' ? 'list' : 'board'
   return {
     tab,

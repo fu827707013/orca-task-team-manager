@@ -7,6 +7,7 @@ import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmSync, wri
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trw } from './shared/i18n'
 
 export const RUNTIME_DIR = join(homedir(), '.orca-task-team')
 export const RUNTIME_FILE = join(RUNTIME_DIR, 'runtime.json')
@@ -154,7 +155,7 @@ export async function startHelperServer(
   const port = typeof address === 'object' && address ? address.port : 0
   if (!port) {
     server.close()
-    throw new Error('could not bind the helper server to 127.0.0.1')
+    throw new Error(trw('无法将 helper 服务绑定到 127.0.0.1'))
   }
 
   mkdirSync(RUNTIME_DIR, { recursive: true })
